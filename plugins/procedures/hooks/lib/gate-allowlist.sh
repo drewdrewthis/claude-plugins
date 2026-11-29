@@ -7,6 +7,9 @@
 #
 # ALLOWLISTED:
 #   Skill  — Skill(how-do-i) / Skill(am-i-done) ARE compliance.
+#   reply  — channel reply tools (mcp__plugin_{telegram,discord}_*__reply).
+#            A channel agent answers its user through exactly one tool; gating
+#            it makes the agent silent and indistinguishable from down.
 #   Agent  — ONLY when the dispatch payload names a compliance skill
 #            (how-do-i / am-i-done / procedures). A blanket Agent allow let
 #            any delegated write bypass the gate — delegation is the main way
@@ -57,6 +60,15 @@ gal_is_compliance_path() {
 
     case "$tool" in
         Skill) return 0 ;;
+        # Channel reply tools (telegram/discord `reply`) — a channel agent's ONLY
+        # path back to its user. Denying it is the same deadlock class the header
+        # warns about for Skill: the agent cannot even report that it is blocked,
+        # so the user sees silence and reads the agent as DOWN. Cost is real and
+        # measured — clara, 2026-08-25/26. Safe to allow: outbound-only, cannot
+        # mutate the local tree and cannot clear an outstanding invariant. Narrow
+        # on purpose — `reply` only, named channel plugins only; every other MCP
+        # tool stays gated.
+        mcp__plugin_telegram_*__reply|mcp__plugin_discord_*__reply) return 0 ;;
         WebFetch|WebSearch) return 0 ;;
         Agent)
             # Compliance dispatches name their skill somewhere in the payload;
