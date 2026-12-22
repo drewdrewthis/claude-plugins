@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/drewdrewthis/claude-plugins/compare/procedures-v0.18.0...procedures-v0.18.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **procedures:** never install community skills (skills.sh) ([#284](https://github.com/drewdrewthis/claude-plugins/issues/284)) ([9040493](https://github.com/drewdrewthis/claude-plugins/commit/9040493026d0635f9d5f2b68f31751a5dea2818f))
+
 ## [0.18.0](https://github.com/drewdrewthis/claude-plugins/compare/procedures-v0.17.7...procedures-v0.18.0) (2026-11-26)
 
 
