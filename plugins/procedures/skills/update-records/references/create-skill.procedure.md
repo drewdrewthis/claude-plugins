@@ -45,10 +45,10 @@ Extract from conversation history first — don't re-ask what's demonstrated.
 1. **Local** — scan the installed plugins' `skills/` dirs and `.claude/skills/` for overlapping functionality.
 2. **Official** — [anthropics/skills](https://github.com/anthropics/skills) for maintained skills and `/skill-creator` reference.
 <!-- PLUGIN ADAPTATION: owner rule, no outside community skills (malicious-skill campaigns). -->
-3. **Community** — reference only. Never install or fetch skills from skills.sh or any community skill library (no `npx skills find/add`). Our own `npx skills add langwatch/skills/...` is allowed. If one looks useful, read its source and write our own, or ask Drew.
+3. **Community** — reference only. Never install or download skills from skills.sh or any community skill library (no `npx skills find/add`). Our own `npx skills add langwatch/skills/...` is allowed. If one looks useful, read its source on the web and write our own, or ask Drew.
 4. **Prior art** — search `"claude code skill" <topic>` or `"AGENTS.md" <topic>`. See [agentskills.io](https://agentskills.io/) for format conventions.
 
-If a close local or official match exists: install/adapt and cite source in `<!-- adapted from: ... -->`. If partial, use as starting point. Community skills are never installed or copied. If none, continue.
+If a close local or official match exists: install/adapt and cite source in `<!-- adapted from: ... -->`. If partial, use as starting point. If none, continue.
 
 ### 3. Write the skill
 
