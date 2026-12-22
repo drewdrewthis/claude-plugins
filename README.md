@@ -140,6 +140,11 @@ adaptation, marked `PLUGIN ADAPTATION` in the source where it touches code:
   words: they are machinery, not skill names. A re-sync must not restore the
   two skill directories.
 
+- **Owner-directed behavioral divergence (community skills):**
+  `skills/update-records/references/create-skill.procedure.md` forbids installing
+  or fetching outside community skills (skills.sh and the like); they are
+  reference only. A re-sync must not restore the install advice.
+
 - **No upstream counterpart (record hints):** `scripts/record-hints.sh` and the
   hint lines `hooks/nudge.sh` prints after its reminder.
 
