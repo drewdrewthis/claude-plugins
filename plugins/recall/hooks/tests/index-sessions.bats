@@ -42,6 +42,47 @@ await_rows() {
   return 1
 }
 
+LOCK() { echo "$SESSION_INDEX_DB.build.lock"; }
+
+# The hook skips a run while another build holds the lock, so a test that runs
+# it twice must let the first build exit before the second call.
+await_unlocked() {
+  local i
+  for i in $(seq 1 50); do
+    flock -n "$(LOCK)" true 2>/dev/null && return 0
+    sleep 0.1
+  done
+  echo "build lock never freed" >&2
+  return 1
+}
+
+# A plugin root whose "build" logs one line per run and then sleeps, so tests
+# can see how many builds started and whether one is still running.
+fake_root() {
+  FAKE="$FIX/fake"
+  mkdir -p "$FAKE/scripts" "$FAKE/hooks"
+  cp "$HOOK" "$FAKE/hooks/"
+  cat > "$FAKE/scripts/session-index.py" <<PY
+import os, time
+with open("$FIX/runs", "a") as f:
+    f.write("%d %d\\n" % (os.getpid(), os.nice(0)))
+time.sleep(float(os.environ.get("FAKE_SLEEP", "2")))
+PY
+  export CLAUDE_PLUGIN_ROOT="$FAKE"
+}
+
+runs() { [ -f "$FIX/runs" ] && wc -l < "$FIX/runs" || echo 0; }
+
+await_runs() {
+  local want="$1" i
+  for i in $(seq 1 50); do
+    [ "$(runs)" -eq "$want" ] && return 0
+    sleep 0.1
+  done
+  echo "expected $want builds, saw $(runs)" >&2
+  return 1
+}
+
 count_rows() {
   python3 -c "
 import sqlite3, sys
@@ -112,6 +153,7 @@ print('ok')"
   write_session "aaa" "a first conversation worth indexing here"
   bash "$HOOK"
   await_rows 1
+  await_unlocked
   write_session "bbb" "a second conversation worth indexing here"
   bash "$HOOK"
   await_rows 2
@@ -122,4 +164,45 @@ print('ok')"
   run bash "$HOOK"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
+}
+
+@test "a second hook run while a build is going starts no second build" {
+  fake_root
+  bash "$FAKE/hooks/index-sessions.sh"
+  await_runs 1
+  bash "$FAKE/hooks/index-sessions.sh"
+  bash "$FAKE/hooks/index-sessions.sh"
+  sleep 0.5
+  [ "$(runs)" -eq 1 ]
+}
+
+@test "once the build ends, the next hook run builds again" {
+  fake_root
+  export FAKE_SLEEP=0.2
+  bash "$FAKE/hooks/index-sessions.sh"
+  await_runs 1
+  await_unlocked
+  bash "$FAKE/hooks/index-sessions.sh"
+  await_runs 2
+}
+
+@test "a build killed with SIGKILL leaves no lock that blocks the next one" {
+  fake_root
+  export FAKE_SLEEP=30
+  bash "$FAKE/hooks/index-sessions.sh"
+  await_runs 1
+  kill -9 "$(cut -d' ' -f1 "$FIX/runs")"
+  await_unlocked
+  export FAKE_SLEEP=0.2
+  bash "$FAKE/hooks/index-sessions.sh"
+  await_runs 2
+}
+
+@test "the build runs at the lowest CPU priority" {
+  command -v nice >/dev/null || skip "no nice"
+  fake_root
+  export FAKE_SLEEP=0.2
+  bash "$FAKE/hooks/index-sessions.sh"
+  await_runs 1
+  [ "$(cut -d' ' -f2 "$FIX/runs")" -eq 19 ]
 }
