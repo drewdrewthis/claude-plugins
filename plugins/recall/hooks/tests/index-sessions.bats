@@ -172,8 +172,29 @@ print('ok')"
   await_runs 1
   bash "$FAKE/hooks/index-sessions.sh"
   bash "$FAKE/hooks/index-sessions.sh"
+  # The hook returns before its detached run tries the lock, so judge only
+  # after the first build has ended: a contender that got in would be counted
+  # by then, and one that found the lock taken has long gone.
+  await_unlocked
   sleep 0.5
   [ "$(runs)" -eq 1 ]
+}
+
+@test "a lock path with a leading ~ is expanded like the indexer does" {
+  fake_root
+  export HOME="$FIX/home"
+  export SESSION_INDEX_DB="~/idx/sessions.db"
+  bash "$FAKE/hooks/index-sessions.sh"
+  await_runs 1
+  [ -f "$FIX/home/idx/sessions.db.build.lock" ]
+  [ ! -e "~" ]
+}
+
+@test "the hook builds when the index folder does not exist yet" {
+  fake_root
+  export SESSION_INDEX_DB="$FIX/not/yet/sessions.db"
+  bash "$FAKE/hooks/index-sessions.sh"
+  await_runs 1
 }
 
 @test "once the build ends, the next hook run builds again" {

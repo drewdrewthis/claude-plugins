@@ -18,9 +18,15 @@
 # and starved the other sessions of disk. `flock -n` skips this run when a build
 # already holds the lock (the next session end catches up); nice/ionice keep the
 # one that runs out of everyone else's way. Either tool missing: run as before.
-lock="${SESSION_INDEX_DB:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions.db}.build.lock"
+# The lock sits beside the index, found the way the indexer finds it: a leading
+# ~ expanded, and the folder made first (flock can't create it, get_db() would).
+db="${SESSION_INDEX_DB:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions.db}"
+case "$db" in \~ | \~/*) db="$HOME${db:1}" ;; esac
+mkdir -p "$(dirname "$db")" 2>/dev/null
+lock="$db.build.lock"
 run=(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/session-index.py" build)
-command -v ionice >/dev/null 2>&1 && run=(ionice -c3 "${run[@]}")
+# -t: where the sandbox refuses an I/O priority, build anyway.
+command -v ionice >/dev/null 2>&1 && run=(ionice -c3 -t "${run[@]}")
 command -v nice >/dev/null 2>&1 && run=(nice -n 19 "${run[@]}")
 command -v flock >/dev/null 2>&1 && run=(flock -n "$lock" "${run[@]}")
 setsid "${run[@]}" >/dev/null 2>&1 &
