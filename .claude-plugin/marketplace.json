@@ -58,7 +58,7 @@
     {
       "name": "task-list",
       "source": "./plugins/task-list",
-      "description": "/task-list keeps a running task list per agent: every ask, plan step and sub-agent job goes on it; done needs proof, blocked a named blocker, drop a reason. The dotclaude turn watcher reminds the agent of open tasks with no revival ping or blocker."
+      "description": "/task-list keeps a running task list per agent: every ask, plan step and sub-agent job goes on it; done needs proof, blocked a named blocker, drop a reason. The dotclaude turn watcher reminds the agent of open tasks with no revival ping or blocker. /estimate budgets active minutes and tokens before work, starts the task now unless a named blocker holds it, and learns from actual use."
     }
   ]
 }
