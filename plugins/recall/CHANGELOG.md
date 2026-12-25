@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.1](https://github.com/drewdrewthis/claude-plugins/compare/recall-v0.4.0...recall-v0.4.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **recall:** accounts that link to one index share one build lock ([#295](https://github.com/drewdrewthis/claude-plugins/issues/295)) ([f022b0b](https://github.com/drewdrewthis/claude-plugins/commit/f022b0b08d89719494fb8891eb9d9d1baca061b4))
+* **recall:** run one index build at a time, at lowest priority ([#286](https://github.com/drewdrewthis/claude-plugins/issues/286)) ([394eb6f](https://github.com/drewdrewthis/claude-plugins/commit/394eb6f30eeab0dd462d29dbd168552515964430))
+
 ## [0.4.0](https://github.com/drewdrewthis/claude-plugins/compare/recall-v0.3.1...recall-v0.4.0) (2026-11-26)
 
 
