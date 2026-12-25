@@ -227,3 +227,21 @@ print('ok')"
   await_runs 1
   [ "$(cut -d' ' -f2 "$FIX/runs")" -eq 19 ]
 }
+
+@test "two account folders that link to one index share one lock" {
+  # Each account has its own config dir, and its sessions.db is a symlink to the
+  # one real index. A lock named after the link would give every account its own.
+  fake_root
+  local real="$FIX/sessions.db"
+  : > "$real"
+  mkdir -p "$FIX/account-a" "$FIX/account-b"
+  ln -s "$real" "$FIX/account-a/sessions.db"
+  ln -s "$real" "$FIX/account-b/sessions.db"
+  SESSION_INDEX_DB="$FIX/account-a/sessions.db" bash "$FAKE/hooks/index-sessions.sh"
+  await_runs 1
+  SESSION_INDEX_DB="$FIX/account-b/sessions.db" bash "$FAKE/hooks/index-sessions.sh"
+  # Longer than the first build (2 s): a second one that got in has logged by then.
+  sleep 2.5
+  [ "$(runs)" -eq 1 ]
+  [ -f "$real.build.lock" ]
+}
