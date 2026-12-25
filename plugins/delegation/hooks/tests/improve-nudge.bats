@@ -7,6 +7,9 @@
 #   silent  an artifact word with no act word, an act word with no artifact word,
 #           words that only contain "pr"/"plan" (sprint, planet), a prompt that
 #           already names /improve, a subagent prompt, the off-switch
+#   laze    a prompt delivered by Laze is matched on the person's words only: plan
+#           words in the memory text -> silent, in the message -> nudge; an
+#           unclosed memory block -> the whole prompt is matched
 #   open    invalid JSON, no prompt, or no jq on PATH -> empty output, exit 0
 #   bash3   every hook run goes through /bin/bash (3.2 on the macOS CI leg)
 #   wiring  hooks.json wires the script on UserPromptSubmit
@@ -77,6 +80,52 @@ run_hook() { run bash -c 'printf "%s" "$1" | /bin/bash "$2"' _ "$1" "$HOOK"; }
   run bash -c 'printf "%s" "$1" | DELEGATION_IMPROVE_NUDGE=0 /bin/bash "$2"' _ "$(payload "implement the plan")" "$HOOK"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
+}
+
+# laze_prompt <message text> [memory end marker]
+laze_prompt() {
+  cat <<EOF
+A message reached you in Laze, where you are Fern:
+
+[Laze memory, shown because this session has not seen it as it is now]
+- Never merge a PR without a review.
+[End of Laze memory. Read a file with \`laze memory get <file>\`.]
+
+[Laze memory: the person you are talking to and your own craft]
+- Robin wants a plan before you build or ship.
+${2-[End of Laze memory]}
+
+[message_a1] Robin in #garden:
+$1
+Answer with: laze reply message_a1 "<your answer>"
+
+Answer each with \`laze reply\`. Laze hands you the next messages on its own.
+Keep the turn free: anything over 20 seconds runs in the background, then end the turn.
+EOF
+}
+
+@test "laze: plan words only in the memory text -> silent" {
+  run_hook "$(payload "$(laze_prompt "what time does the market open?")")"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
+
+@test "laze: plan words in the person's own message -> nudge" {
+  run_hook "$(payload "$(laze_prompt "the plan looks good, implement it")")"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$NUDGE" ]
+}
+
+@test "laze: plan words in the second of two messages -> nudge" {
+  run_hook "$(payload "$(laze_prompt "good morning")
+$(laze_prompt "the plan looks good, implement it")")"
+  [ "$output" = "$NUDGE" ]
+}
+
+@test "laze: an unclosed memory block -> the whole prompt is matched" {
+  run_hook "$(payload "$(laze_prompt "what time does the market open?" "")")"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$NUDGE" ]
 }
 
 @test "invalid JSON or no prompt -> fails open, silent" {

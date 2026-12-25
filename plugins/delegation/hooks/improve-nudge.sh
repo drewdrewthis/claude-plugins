@@ -26,10 +26,30 @@ set -u
 [ "${DELEGATION_IMPROVE_NUDGE:-1}" = 0 ] && exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 
+# A prompt delivered by Laze opens with a long memory dump, which would be
+# matched instead of the person's words: keep only those words. An unclosed
+# memory block could hide them, so then the prompt stays whole, as does any
+# prompt without Laze markers. Copied in procedures' scripts/record-hints.sh,
+# because the two plugins install separately and cannot share a file.
+strip_laze() {
+    awk '
+    { line[NR] = $0 }
+    /^\[Laze memory[:,]/ { if (inmem) unclosed = 1; inmem = laze = 1; next }
+    inmem { if (/^\[End of Laze memory/) inmem = 0; next }
+    /^\[message_[A-Za-z0-9_-]+\] .+ in .+:$/ { laze = 1; next }
+    /^(A message|[0-9]+ messages) reached you in Laze/ { next }
+    /^(Answer with: laze reply |Answer each with `laze reply`|Keep the turn free: )/ { next }
+    { keep[NR] = 1 }
+    END {
+        whole = !laze || inmem || unclosed
+        for (i = 1; i <= NR; i++) if (whole || (i in keep)) print line[i]
+    }'
+}
+
 input="$(cat 2>/dev/null || true)"
 # A subagent's prompt is a delegated brief, not the owner's plan to act on.
 [ -n "$(jq -r '.agent_id // empty' <<<"$input" 2>/dev/null)" ] && exit 0
-prompt="$(jq -r '.prompt // empty' <<<"$input" 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+prompt="$(jq -r '.prompt // empty' <<<"$input" 2>/dev/null | strip_laze 2>/dev/null | tr '[:upper:]' '[:lower:]')"
 [ -n "$prompt" ] || exit 0
 
 has() { grep -Eq "(^|[^[:alnum:]])($1)([^[:alnum:]]|$)" <<<"$prompt"; }

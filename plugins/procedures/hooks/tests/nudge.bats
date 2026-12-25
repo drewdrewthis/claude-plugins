@@ -3,7 +3,8 @@
 # scripts/record-hints.sh. These tests pin: a prompt sharing words with a
 # record lists that record; a prompt sharing nothing adds no hint lines; one
 # shared word is not enough; the hint cap holds; and every failure of the hint
-# lookup leaves the reminder line alone and exits 0.
+# lookup leaves the reminder line alone and exits 0; a prompt delivered by Laze
+# is matched on the person's words, not on the memory text in front of them.
 #
 # Run: bats hooks/tests/nudge.bats
 
@@ -149,4 +150,110 @@ prompt_json() { jq -nc --arg p "$1" '{session_id:"s1", hook_event_name:"UserProm
   run --separate-stderr bash "$HOOK" <<<"$(jq -nc '{session_id:"s1", agent_id:"a1", prompt:"telegram poller 409 conflicts"}')"
   [ "$status" -eq 0 ]
   [ -z "$output" ]
+}
+
+# --- prompts delivered by Laze ----------------------------------------------
+
+QUESTION='the telegram poller keeps getting 409 conflicts'
+
+# Shares three words with dec.release-titles, so it is hinted if memory counts.
+MEMORY="[Laze memory: the person you are talking to and your own craft]
+
+- The squash title drives the release bump.
+
+[End of Laze memory]"
+
+FILE_MEMORY='[Laze memory, shown because this session has not seen it as it is now]
+
+## MEMORY.md of this conversation
+- The squash title drives the release bump.
+
+[End of Laze memory. Read a file with `laze memory get <file>`.]'
+
+laze_message() { printf '[message_%s] Robin in #garden:\n%s\nAnswer with: laze reply message_%s "<your answer>"\n' "$1" "$2" "$1"; }
+
+LAZE_INTRO='A message reached you in Laze, where you are Fern:'
+LAZE_OUTRO='Answer each with `laze reply`. Laze hands you the next messages on its own.
+Keep the turn free: anything over 20 seconds runs in the background, then end the turn.'
+
+hints_for() { bash "$HOOK" <<<"$(prompt_json "$1")"; }
+
+@test "laze: a memory block in front gives the same hints as the bare question" {
+  bare="$(hints_for "$QUESTION")"
+  [[ "$bare" == *"sol.telegram-poller-conflict"* ]]
+  run hints_for "$LAZE_INTRO
+
+$MEMORY
+
+$(laze_message a1 "$QUESTION")
+
+$LAZE_OUTRO"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$bare" ]
+}
+
+@test "laze: two memory blocks in front give the same hints as the bare question" {
+  run hints_for "$LAZE_INTRO
+
+$FILE_MEMORY
+
+$MEMORY
+
+$(laze_message a1 "$QUESTION")
+
+$LAZE_OUTRO"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(hints_for "$QUESTION")" ]
+}
+
+@test "laze: two messages are both matched, the memory between them is not" {
+  printf -- '---\nid: sol.compost\ndescription: turn the compost heap weekly\n---\n' \
+    > "$ROOT/records/solutions/compost.md"
+  run hints_for "2 messages reached you in Laze, where you are Fern:
+
+$MEMORY
+
+$(laze_message a1 "$QUESTION")
+$MEMORY
+
+$(laze_message b2 'who will turn the compost heap')
+
+$LAZE_OUTRO"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sol.telegram-poller-conflict"* ]]
+  [[ "$output" == *"sol.compost"* ]]
+  [[ "$output" != *"dec.release-titles"* ]]
+}
+
+@test "laze: the header and harness lines alone match no record" {
+  printf -- '---\nid: sol.laze-reply\ndescription: answer each laze message with a reply, keep the turn free, in the garden\n---\n' \
+    > "$ROOT/records/solutions/laze-reply.md"
+  run hints_for "$LAZE_INTRO
+
+$(laze_message a1 'good morning')
+
+$LAZE_OUTRO"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$REMINDER" ]
+}
+
+@test "laze: an unclosed memory block leaves the whole prompt matched" {
+  open="${MEMORY%"[End of Laze memory]"}"
+  run hints_for "$open
+$(laze_message a1 "$QUESTION")"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sol.telegram-poller-conflict"* ]]
+  [[ "$output" == *"dec.release-titles"* ]]
+  # A later closed block must not close the open one over the first message.
+  run hints_for "$open
+$(laze_message a1 "$QUESTION")
+$MEMORY
+$(laze_message b2 'good morning')"
+  [[ "$output" == *"sol.telegram-poller-conflict"* ]]
+}
+
+@test "laze: a prompt without the markers keeps lines that look like harness lines" {
+  run hints_for "Keep the turn free: $QUESTION"
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(hints_for "$QUESTION")" ]
 }
