@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.2](https://github.com/drewdrewthis/claude-plugins/compare/procedures-v0.18.1...procedures-v0.18.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **procedures,delegation:** match Laze prompts on the person's words, not the memory text ([#290](https://github.com/drewdrewthis/claude-plugins/issues/290)) ([52861c2](https://github.com/drewdrewthis/claude-plugins/commit/52861c22aedb7b1eb92ebcc9bb93870a969db058))
+
 ## [0.18.1](https://github.com/drewdrewthis/claude-plugins/compare/procedures-v0.18.0...procedures-v0.18.1) (2026-12-22)
 
 
