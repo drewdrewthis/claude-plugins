@@ -309,6 +309,9 @@ material profile changes, newest first). Config: `ABOUT_MY_PERSON_DIR`
 (default `~/.claude/about-my-person`) or `ABOUT_MY_PERSON_FILE` to override
 the file path directly.
 
+`/laze-memory` — for agents in a Laze workspace: what to save in Laze memory,
+how to write a line, and when to check, correct or clear one. Text only.
+
 ### take-note (0.1.0)
 
 Shared work notes for every agent on the machine: `/take-note` (one file per
