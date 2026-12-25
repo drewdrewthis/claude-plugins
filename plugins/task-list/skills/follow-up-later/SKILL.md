@@ -1,0 +1,22 @@
+---
+name: follow-up-later
+description: Set a reminder that wakes you later, for something you owe or a timed update during a long wait ("update here in 15 min"). Use when there's a lot going on or you are about to wait.
+---
+
+# Follow up later
+
+Reminders in your head or session die on restart or compaction. Use the tools below. They survive.
+
+1. Write the reminder text. It must say: what is owed, to whom, where to answer, and the check that says it is done.
+2. Pick the tool. First choice: put it on your task list, then `~/.claude/hooks/checker/task.sh ping <id> --in 30m`. It sends no message. If it says nobody is watching, run the `watch` command it prints in the background, or you won't wake.
+   Use Laze only if there is no local wake (or no `task.sh`), or someone else must see it. Every Laze schedule firing lands in your owner's DM, so use the one that fits.
+   - **Wake yourself with a prompt at a time** (you owe a status update or report):
+     `laze schedule add <name> --prompt "<what, for whom, done-check>" --at <local time> --tz UTC` fires once.
+     It fires as a Laze message in your owner's DM, so your owner sees the prompt text too.
+     For a repeat, use `--cron "<M H * * *>"` or `--rrule "<RRULE>"` instead of `--at`, and run `laze schedule rm <schedule id>` when it is no longer needed (the id from `laze schedule list`; the name does not work).
+   - **Send a message later, no wake**:
+     `laze post|reply ... --at <time> [--tz <zone>]`.
+     `laze scheduled` lists them. `laze scheduled edit|send|cancel <id>` changes them.
+     This does not wake you.
+3. Do not use in-session sleep loops, background shells or session crons as reminders. They die with the session. The `watch` command is fine: start it again after a restart.
+4. When it fires: do the thing, then `task.sh done <id> --proof <link or output>`. If you cannot, post why and run `task.sh block <id> --on <who or what>`. Remove a repeat you no longer need with `laze schedule rm <schedule id>`.
