@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/drewdrewthis/claude-plugins/compare/delegation-v0.2.0...delegation-v0.2.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **procedures,delegation:** match Laze prompts on the person's words, not the memory text ([#290](https://github.com/drewdrewthis/claude-plugins/issues/290)) ([52861c2](https://github.com/drewdrewthis/claude-plugins/commit/52861c22aedb7b1eb92ebcc9bb93870a969db058))
+
 ## [0.2.0](https://github.com/drewdrewthis/claude-plugins/compare/delegation-v0.1.0...delegation-v0.2.0) (2026-11-26)
 
 
