@@ -23,6 +23,9 @@
 db="${SESSION_INDEX_DB:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions.db}"
 case "$db" in \~ | \~/*) db="$HOME${db:1}" ;; esac
 mkdir -p "$(dirname "$db")" 2>/dev/null
+# Several accounts can link their sessions.db to one real index; the lock belongs
+# to that file, or each account would hold its own lock on the same index.
+real="$(readlink -f "$db" 2>/dev/null)" && [ -n "$real" ] && db="$real"
 lock="$db.build.lock"
 run=(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/session-index.py" build)
 # -t: where the sandbox refuses an I/O priority, build anyway.
