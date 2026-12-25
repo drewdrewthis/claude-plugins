@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/drewdrewthis/claude-plugins/compare/ship-v0.3.0...ship-v0.4.0) (2026-12-25)
+
+
+### Features
+
+* **ship,task-list:** add pr-readiness-check and follow-up-later ([#293](https://github.com/drewdrewthis/claude-plugins/issues/293)) ([b27e8d4](https://github.com/drewdrewthis/claude-plugins/commit/b27e8d43416bf344bfc96c1dfa8d676586cee9a2))
+* **ship:** list the Decisions table among the required PR body sections ([#267](https://github.com/drewdrewthis/claude-plugins/issues/267)) ([5bef724](https://github.com/drewdrewthis/claude-plugins/commit/5bef7246f806f35d9c2c7648d92835fd2287dcd6))
+
+
+### Documentation
+
+* teach the Owner's ask section (pr-ready C14) ([#279](https://github.com/drewdrewthis/claude-plugins/issues/279)) ([198ad15](https://github.com/drewdrewthis/claude-plugins/commit/198ad150905756cee9f75431bebf74f376e00211))
+
 ## [0.3.0](https://github.com/drewdrewthis/claude-plugins/compare/ship-v0.2.0...ship-v0.3.0) (2026-10-20)
 
 
