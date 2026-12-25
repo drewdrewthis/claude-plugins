@@ -17,6 +17,7 @@ A line says what was true when it was written. It tells you where to look; it is
 `laze memory note --layer agent --said "Sam, 3 Mar, message 4821: \"one printer at a time, switch when it is empty\""`
 - `--said` their words, `--decided` a decision made, `--verified` you checked it (say how).
 - `--inferred` you worked it out yourself. It stays inferred until you check it.
+- Refused? `--said` needs their words in double quotes. `agent_turn_ambiguous` means: add `--channel <id of this chat>`.
 
 **Check it** before you act on it or quote it. Open the source and read it, once per session. Then quote the source, not your summary. If there is no source or it won't open, say so and treat the line as inferred.
 An agent once shortened "one account at a time, switch at 100%" to "a rotation". It then told its person their own rule wrongly, because it never opened the message.

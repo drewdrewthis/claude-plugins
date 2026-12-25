@@ -32,6 +32,8 @@ log of material changes to the profile, newest first (create it if missing).
      handful of people they mention constantly.
    - `## Preferences` — how they like you to communicate and work. Corrections
      they've given you belong here, phrased as the rule going forward.
+     In a Laze workspace, orders and corrections go in your Laze memory
+     instead (`/laze-memory`), so each one lives in one place.
    - `## Standing context` — ongoing situations that color everything
      (a job hunt, a move, a project, a health thing they've shared).
    - `## Changelog` — one dated line per meaningful update, newest first.
