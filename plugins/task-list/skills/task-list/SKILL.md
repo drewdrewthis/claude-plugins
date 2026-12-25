@@ -10,7 +10,7 @@ Your context can be lost; this list is not. The command is `~/.claude/hooks/chec
 1. **Add it the moment you get it.** Every ask from a person, every step of a plan you made, every sub-agent or background job you start:
    `~/.claude/hooks/checker/task.sh add "<what, for whom, done when>" --from <link or quote>` (add `--owner` for your owner's own ask). It prints the id (T1, T2, ...).
 2. **Move it as you work.**
-   - `~/.claude/hooks/checker/task.sh start <id>` when you begin.
+   - `~/.claude/hooks/checker/task.sh start <id>` when you begin. Longer than a few minutes? Use `estimate` instead of `start` (see the estimate skill): it starts the task too.
    - `~/.claude/hooks/checker/task.sh done <id> --proof <link or output>`: only with proof you saw.
    - `~/.claude/hooks/checker/task.sh block <id> --on <who or what>`: a named blocker. Then go to the next open task.
    - `~/.claude/hooks/checker/task.sh drop <id> --why <reason>`: an `--owner` task also needs `--owner-ok <link to the owner's OK>`.
