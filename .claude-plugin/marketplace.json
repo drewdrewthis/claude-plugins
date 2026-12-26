@@ -8,7 +8,7 @@
     {
       "name": "procedures",
       "source": "./plugins/procedures",
-      "description": "Procedural knowledge system: /what-do-i-know, /update-records (+templates), /adherence-check, a nudge that reminds both exist and hints related records, the how-do-i/am-i-done gate hooks with turn-state wiring, and the evolve-sweep Stop hook that dispatches post-turn record evolution."
+      "description": "Procedural knowledge system: /how-do-i, /what-do-i-know, /update-records (+templates), /adherence-check, a nudge that reminds both exist and hints related records, the how-do-i/am-i-done gate hooks with turn-state wiring, and the evolve-sweep Stop hook that dispatches post-turn record evolution."
     },
     {
       "name": "worklog",

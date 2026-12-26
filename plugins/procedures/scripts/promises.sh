@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# promises.sh — the append-only log behind /how-do-i, and the only thing that
+# reads or writes it. Every question asked is an open promise: the asker owes
+# one close, saying whether the answer worked. No model, no network.
+#
+# Usage:
+#   promises.sh list                          open ones, oldest first, with age
+#   promises.sh close <id> <result> "<proof>" result: worked | did-not-work | changed
+#   promises.sh summary                       per procedure: how often it worked
+#   promises.sh wait <id>                     block until stage two is back, print it
+#
+# Internal (the other how-do-i-*.sh scripts):
+#   promises.sh open <question> <records-json> <missing-json>   prints the new id
+#   promises.sh add                           one event object on stdin
+#   promises.sh show <id>                     {id, open, close, filled, checked, last}
+#   promises.sh scrub                         stdin with secrets removed
+#
+# LOG: one JSON object per line, never edited. Events:
+#   open     id, time, session, agent, cwd, asked, records, missing
+#   filled   id, time, result, record, note           (stage two came back)
+#   close    id, time, result, proof, by              (by: asker | review)
+#   checked  id, time, result, why, by                (review could not tell)
+# The latest close of an id is the one that counts. A "worked" the review finds
+# no proof for counts as open again.
+#
+# Safe with many writers: every append holds one lock (lib/mistakes-lock.sh).
+# A broken line is skipped by readers, and never glued to the next one.
+#
+# Env:
+#   HOWDOI_LOG   the file. Default: $(procedures_state_dir)/how-do-i.jsonl
+
+set -uo pipefail
+umask 077
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/stores.sh
+source "$SCRIPT_DIR/lib/stores.sh"
+# shellcheck source=lib/mistakes-lock.sh
+source "$SCRIPT_DIR/lib/mistakes-lock.sh"
+# shellcheck source=lib/how-do-i-records.sh
+source "$SCRIPT_DIR/lib/how-do-i-records.sh"
+
+LOG="${HOWDOI_LOG:-$(procedures_state_dir)/how-do-i.jsonl}"
+MAX_CHARS=500
+
+die() { printf 'promises: %s\n' "$1" >&2; exit "${2:-1}"; }
+usage() { sed -n '/^# Usage:/,/^# LOG:/p' "${BASH_SOURCE[0]}" | sed -e 's/^# \{0,1\}//' -e '$d'; }
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+command -v jq >/dev/null 2>&1 || die "jq not found"
+
+# Questions and proofs are free text, so obvious secrets are cut out on the way
+# in. Shapes only: this is a floor, not a full secret scanner.
+# shellcheck disable=SC2016
+SCRUB='def scrub:
+    gsub("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*"; "[removed]")
+  | gsub("\\b(sk-|sk_(live|test)_|gh[pousr]_|github_pat_|xox[a-z]-|glpat-|ops_|AKIA|AIza)[A-Za-z0-9_-]{12,}"; "[removed]")
+  | gsub("\\beyJ[A-Za-z0-9_-]{8,}(\\.[A-Za-z0-9_-]+)*"; "[removed]")
+  | gsub("(?<k>\\bbearer\\s+)[A-Za-z0-9._~+/=-]{12,}"; .k + "[removed]"; "i")
+  | gsub("(?<k>authorization:\\s*basic\\s+)[A-Za-z0-9+/=]{8,}"; .k + "[removed]"; "i")
+  | gsub("(?<k>--pass(word)?[ =])[^\\s$<{]\\S*"; .k + "[removed]"; "i")
+  | gsub("(?<k>://[^/\\s:@]+:)[^@\\s/]+@"; .k + "[removed]@")
+  | gsub("(?<k>(key|token|secret|passw(or)?d)[\"\u0027]?\\s*[=:]\\s*[\"\u0027]?)[^\\s\"\u0027$<{][^\\s\"\u0027]{5,}"; .k + "[removed]"; "i");'
+
+# --- write ---
+
+_append_line() { # <line> — caller holds the lock
+    [ ! -s "$LOG" ] || [ -z "$(tail -c 1 "$LOG")" ] || printf '\n' >> "$LOG" || return 1
+    printf '%s\n' "$1" >> "$LOG" && chmod 600 "$LOG"
+}
+
+add_event() { # event object on stdin
+    local line
+    line="$(jq -c --arg time "$(now)" --argjson max "$MAX_CHARS" "$SCRUB"'
+        def short: if length > $max then .[:$max] + "..." else . end;
+        {event, id, time: $time} + .
+        | walk(if type == "string" then scrub | short else . end)')" || return 1
+    [ -n "$line" ] || return 1
+    mkdir -p "$(dirname "$LOG")" || return 1
+    mistakes_locked "$LOG.lock" _append_line "$line"
+}
+
+cmd_open() { # <question> <records-json> <missing-json>
+    local id
+    id="hdi-$(date -u +%Y%m%d)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+    jq -n --arg id "$id" --arg s "${CLAUDE_CODE_SESSION_ID:-unknown}" --arg a "${CLAUDE_CODE_AGENT:-}" \
+        --arg cwd "$PWD" --arg q "$1" --argjson r "$2" --argjson m "$3" \
+        '{event: "open", id: $id, session: $s} + (if $a == "" then {} else {agent: $a} end)
+         + {cwd: $cwd, asked: $q, records: $r, missing: $m}' | add_event || return 1
+    printf '%s\n' "$id"
+}
+
+# --- read ---
+
+# All promises as one array of {id, open, close, filled, checked}, last event of
+# each kind winning; `last` is the last one an agent or the review wrote. Broken
+# lines are dropped.
+state() {
+    [ -f "$LOG" ] || { echo '[]'; return; }
+    jq -Rn '[inputs | fromjson? | objects | select((.id | type) == "string" and (.event | type) == "string")]
+        | reduce .[] as $e ({}; .[$e.id] += {id: $e.id, ($e.event): $e}
+            | if $e.event == "filled" then . else .[$e.id].last = $e end
+            | if $e.event == "checked" and .[$e.id].close.result == "worked" then del(.[$e.id].close) else . end)
+        | [.[] | select(.open)] | sort_by(.open.time)' "$LOG"
+}
+
+cmd_show() { state | jq -ce --arg id "$1" '.[] | select(.id == $id)'; }
+
+cmd_list() {
+    state | jq -r '
+        def age: (now - fromdateiso8601) as $s
+            | if $s >= 86400 then "\($s / 86400 | floor)d" elif $s >= 3600 then "\($s / 3600 | floor)h"
+              else "\($s / 60 | floor)m" end;
+        map(select(.close | not))
+        | if length == 0 then "Nothing open." else
+            (.[] | "\(.id)  \(.open.time | try age catch "?")  \(.open.agent // .open.session // "?" | .[:20])  \(.open.asked | gsub("\\s+"; " ") | .[:100])"),
+            "\(length) open." end'
+}
+
+cmd_summary() {
+    printf '%6s %6s %8s %6s  %s\n' worked failed changed open procedure
+    state | jq -r '
+        [.[] | (.close.result // "open") as $r
+             | ((.open.records // []) + [.filled.record // empty] | unique[] | select(startswith("proc."))) as $rec | {rec: $rec, r: $r}]
+        | group_by(.rec)
+        | map({rec: .[0].rec, w: map(select(.r == "worked")) | length, f: map(select(.r == "did not work")) | length,
+               c: map(select(.r == "changed")) | length, o: map(select(.r == "open")) | length})
+        | sort_by(-.f, -.c, -.w)[] | [.w, .f, .c, .o, .rec] | @tsv' \
+        | while IFS=$'\t' read -r w f c o rec; do printf '%6s %6s %8s %6s  %s\n' "$w" "$f" "$c" "$o" "$rec"; done
+}
+
+cmd_close() { # <id> <result> <proof>
+    local id="${1:-}" result="${2:-}" proof="${3:-}" p rec
+    case "$result" in
+        worked|changed) ;;
+        did-not-work|"did not work") result="did not work" ;;
+        *) die "result must be worked, did-not-work or changed" 2 ;;
+    esac
+    [ -n "$(printf '%s' "$proof" | tr -d '[:space:]')" ] \
+        || die "say what proves it, or what was different: close $id $result \"<proof>\"" 2
+    p="$(cmd_show "$id")" || die "no such id: $id (see: promises.sh list)"
+    jq -n --arg id "$id" --arg r "$result" --arg p "$proof" --arg by "${HOWDOI_CLOSED_BY:-asker}" \
+        '{event: "close", id: $id, result: $r, proof: $p, by: $by}' | add_event \
+        || die "could not write $LOG"
+    printf 'Closed %s: %s\n' "$id" "$result"
+    [ "$result" = "worked" ] || return 0
+    # The first use that worked takes the "not checked yet" mark off, once the
+    # review has seen the proof in the transcript: agents say "worked" too easily.
+    # What stage two wrote only counts when the asker read it (HOWDOI_SECOND_READ).
+    [ "${HOWDOI_CLOSED_BY:-asker}" = "review" ] || return 0
+    proof="$(printf '%s' "$proof" | cmd_scrub)"
+    while IFS= read -r rec; do
+        [ -z "$rec" ] || hr_unmark "$rec" "$id" "$proof"
+    done < <(jq -r --arg read "${HOWDOI_SECOND_READ:-}" '(.open.records // [])
+        + [if $read == "1" then .filled.record // empty else empty end] | unique[]' <<<"$p")
+}
+
+cmd_wait() { # <id>
+    local id="$1" p f waited=0 step="${HOWDOI_WAIT_POLL_SECS:-10}"
+    while :; do
+        p="$(cmd_show "$id")" || die "no such id: $id"
+        f="$(jq -c '.filled // empty' <<<"$p")"
+        [ -z "$f" ] || break
+        [ "$waited" -lt "${HOWDOI_WAIT_SECS:-3000}" ] || die "stage two of $id is not back after ${waited}s"
+        sleep "$step"; waited=$((waited + step))
+    done
+    local result rec
+    result="$(jq -r .result <<<"$f")"; rec="$(jq -r '.record // empty' <<<"$f")"
+    case "$result" in
+        new|updated)
+            printf 'Second answer for %s: %s procedure %s, NOT CHECKED YET.\n\n' "$id" "$result" "$rec"
+            hr_print "$rec" "$id" ;;
+        nothing) printf 'Second answer for %s: the helpers found nothing. %s\n' "$id" "$(jq -r '.note // ""' <<<"$f")" ;;
+        *) printf 'Second answer for %s: %s. %s\n' "$id" "$result" "$(jq -r '.note // ""' <<<"$f")" ;;
+    esac
+}
+
+cmd_scrub() { jq -Rrs "$SCRUB"' scrub'; }
+
+cmd="${1:-}"; [ "$#" -eq 0 ] || shift
+case "$cmd" in
+    list)    cmd_list ;;
+    summary) cmd_summary ;;
+    close)   cmd_close "$@" ;;
+    wait)    [ "$#" -eq 1 ] || die "wait needs one id" 2; cmd_wait "$1" ;;
+    show)    [ "$#" -eq 1 ] || die "show needs one id" 2; cmd_show "$1" ;;
+    open)    [ "$#" -eq 3 ] || die "open needs question, records, missing" 2; cmd_open "$@" ;;
+    add)     add_event ;;
+    state)   state ;;
+    scrub)   cmd_scrub ;;
+    -h|--help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

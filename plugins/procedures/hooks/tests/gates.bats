@@ -182,6 +182,13 @@ assistant_tool() {
   [[ "$output" == *"HOW-DO-I-GATE"* ]]
 }
 
+@test "how-do-i-gate: allows once Skill(procedures:how-do-i) has run" {
+  start_turn
+  ran_skill procedures:how-do-i
+  run env CLAUDE_CODE_AGENT=technician bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
+  [ -z "$output" ]
+}
+
 @test "how-do-i-gate: allows once Skill(what-do-i-know) has run" {
   start_turn
   ran_skill what-do-i-know
@@ -604,15 +611,10 @@ headless_plugin() {
 }
 
 # PLUGIN ADAPTATION: owner-directed (dec.2026-11-26-agent-system-revamp-steps-3-6):
-# the how-do-i/am-i-done skill aliases are removed, so their names mark nothing.
-@test "record: the removed alias names mark nothing, bare or namespaced" {
+# the am-i-done skill alias is removed, so its name marks nothing. how-do-i is
+# back as a skill of its own and does satisfy its gate (tested above).
+@test "record: the removed am-i-done alias marks nothing, bare or namespaced" {
   local form
-  for form in how-do-i procedures:how-do-i; do
-    start_turn
-    ran_skill "$form"
-    run env CLAUDE_CODE_AGENT=technician bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
-    [[ "$output" == *"deny"* ]] || { echo "Skill($form) still satisfies the how-do-i gate"; false; }
-  done
   for form in am-i-done procedures:am-i-done; do
     start_turn
     user_prompt

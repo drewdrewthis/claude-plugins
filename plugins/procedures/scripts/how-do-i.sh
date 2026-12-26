@@ -55,7 +55,8 @@
 # Usage:
 #   how-do-i.sh [--question TEXT | --question-file PATH] [--index-dir DIR]
 #               [--rebuild] [--select-model haiku] [--answer-model sonnet]
-#               [--expand-links] [--json] [--dry-run] [--timing]
+#               [--answer-prompt PATH] [--expand-links] [--json] [--dry-run]
+#               [--timing]
 #
 # See --help for the full flag reference.
 #
@@ -155,7 +156,8 @@ usage() {
     cat <<'EOF'
 Usage: how-do-i.sh [--question TEXT | --question-file PATH] [--index-dir DIR]
                     [--rebuild] [--select-model haiku] [--answer-model sonnet]
-                    [--expand-links] [--json] [--dry-run] [--timing]
+                    [--answer-prompt PATH] [--expand-links] [--json]
+                    [--dry-run] [--timing]
 
 End-to-end driver: question -> stage 1 (fast model, numbered index as the
 system prompt -> JSON array of numbers) -> compile-records.sh -> stage 2 (strong model + compiled
@@ -175,6 +177,8 @@ Options:
                       --dry-run (exit 2).
   --select-model NAME  model for stage 1. Default: haiku.
   --answer-model NAME  model for stage 2. Default: sonnet.
+  --answer-prompt PATH  file whose text replaces the stage 2 instruction
+                      (how-do-i-ask.sh passes the librarian's).
   --expand-links       passed through to compile-records.sh.
   --json               print a JSON object instead of plain text — see
                       the script header for the exact shape. An empty
@@ -409,12 +413,14 @@ run_claude_call() {
     # --system-prompt-file); the ~49k -> ~6k figure applies to stage 2.
     # Both stages here are pure text-in/text-out, so
     # neither needs tools. MAX_THINKING_TOKENS=0 is exported at top of file.
+    # disableAllHooks: the person's own hooks have no business in a lookup, and
+    # their text leaks into answers. Hooks set by the organisation still run.
     # --no-session-persistence: no stage resumes anything, so keep no transcript.
     # HOWDOI_CLAUDE_BIN may be multi-word (e.g. "orwrap claude" for an
     # OpenRouter gateway), so split it into words before exec.
     local claude_cmd
     read -r -a claude_cmd <<<"$CLAUDE_BIN"
-    { time "${claude_cmd[@]}" -p --output-format json --model "$model" --tools "" --exclude-dynamic-system-prompt-sections --no-session-persistence "$@" <<<"$prompt" >"$out_file" 2>"$out_file.stderr"; } 2>"$time_file"
+    { time "${claude_cmd[@]}" -p --output-format json --model "$model" --tools "" --exclude-dynamic-system-prompt-sections --no-session-persistence --settings '{"disableAllHooks":true}' "$@" <<<"$prompt" >"$out_file" 2>"$out_file.stderr"; } 2>"$time_file"
     CALL_STATUS=$?
     CALL_SECONDS="$(cat "$time_file" 2>/dev/null || true)"
     [ -n "$CALL_SECONDS" ] || CALL_SECONDS="0.000"
@@ -478,6 +484,7 @@ INDEX_DIR="${HOWDOI_INDEX_DIR:-$(procedures_state_dir)/how-do-i-index}"
 REBUILD=false
 SELECT_MODEL="haiku"
 ANSWER_MODEL="sonnet"
+ANSWER_PROMPT_FILE=""
 EXPAND_LINKS=false
 JSON_OUT=false
 DRY_RUN=false
@@ -491,6 +498,7 @@ while [ "$#" -gt 0 ]; do
         --rebuild)       REBUILD=true; shift ;;
         --select-model)  SELECT_MODEL="${2:-}"; shift 2 ;;
         --answer-model)  ANSWER_MODEL="${2:-}"; shift 2 ;;
+        --answer-prompt) ANSWER_PROMPT_FILE="${2:-}"; shift 2 ;;
         --expand-links)  EXPAND_LINKS=true; shift ;;
         --json)          JSON_OUT=true; shift ;;
         --dry-run)       DRY_RUN=true; shift ;;
@@ -520,6 +528,10 @@ else
     QUESTION="$QUESTION_TEXT"
 fi
 [ -n "$(printf '%s' "$QUESTION" | tr -d '[:space:]')" ] || die "question text is empty"
+if [ -n "$ANSWER_PROMPT_FILE" ]; then
+    [ -s "$ANSWER_PROMPT_FILE" ] || die "answer prompt file not found or empty: $ANSWER_PROMPT_FILE"
+    ANSWER_INSTRUCTION="$(cat "$ANSWER_PROMPT_FILE")"
+fi
 
 export MAX_THINKING_TOKENS=0
 # Neither stage should be steered by, or pay for, the user's instruction

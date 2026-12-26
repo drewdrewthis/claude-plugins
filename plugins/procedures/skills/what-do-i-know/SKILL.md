@@ -1,6 +1,6 @@
 ---
 name: what-do-i-know
-description: "The gateway to everything the codex knows — procedures, decisions, solutions, references, principles, research, not procedures alone. Use when you (or the user) ask 'is there a procedure for X', 'how do we do X', 'what is X', 'why did we decide X', 'what happened when X', AND — equally — whenever you are ABOUT TO PERFORM a documented operation ('tag the issue', 'label this PR', 'cut a release', 'prune/launch/stop a session', 'drive boxd/fleet'). An imperative 'do X' is still a trigger: learn what governs it BEFORE executing. Invoke with TWO parts separated by '|': (1) GOAL — one concrete sentence stating what you are about to DO, or what you want to KNOW, and where (repo/surface); (2) TERMS — the full search vocabulary: every concept the answer might touch, each with 2–3 synonyms, corpus words included (proc, fm, evolve, squash), phrases hyphenated. The list must be COMPLETE because there is exactly one query. Never answer or execute github/slack/release/fleet/boxd operations from memory."
+description: "The gateway to everything the codex knows — procedures, decisions, solutions, references, principles, research, not procedures alone. For HOW TO DO something ('how do we do X', 'is there a procedure for X', or you are about to do a documented operation) use /how-do-i instead: one plain question. Use this one for facts and history: 'what is X', 'why did we decide X', 'what happened when X'. Invoke with TWO parts separated by '|': (1) GOAL — one concrete sentence stating what you are about to DO, or what you want to KNOW, and where (repo/surface); (2) TERMS — the full search vocabulary: every concept the answer might touch, each with 2–3 synonyms, corpus words included (proc, fm, evolve, squash), phrases hyphenated. The list must be COMPLETE because there is exactly one query. Never answer or execute github/slack/release/fleet/boxd operations from memory."
 user-invocable: true
 # PLUGIN ADAPTATION: upstream forks this skill; here it runs inline —
 # no agent:/model:/background: keys. It shells to scripts/how-do-i.sh, whose
@@ -9,6 +9,8 @@ context: inline
 argument-hint: "<goal — what you're about to do> | <terms — full search vocabulary>"
 disallowed-tools: Read, Grep, Glob
 ---
+
+<!-- PLUGIN ADAPTATION: owner-directed — /how-do-i is the way in for "how do we do X"; this skill keeps facts and history. -->
 
 The caller is about to act, or wants to know something, and has handed you a
 GOAL and a TERM LIST. You turn them into one question, run the two-stage

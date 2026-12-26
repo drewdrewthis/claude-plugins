@@ -37,7 +37,8 @@ grooming queue (`<state-dir>/grooming-queue.md`, resolved via
    order (the seven keys of `std.record-frontmatter`, then any extra keys in
    original order), `links: {}` when empty, trailing whitespace stripped, and
    the filename kebab-slug made to match the `id` (`<prefix>.<slug>` →
-   `<slug>.md`). Idempotent and in place. The slug comes from file content,
+   `<slug>.md`; a procedure directory's `PROCEDURE.md` and `EVOLUTION.md` keep
+   their names). Idempotent and in place. The slug comes from file content,
    so before any rename it must be one ASCII `[A-Za-z0-9._-]` filename
    component with no `..`, not `.`, not starting with `-` or `.`, not ending
    with `.`, and not naming a file Claude Code auto-loads as instructions
