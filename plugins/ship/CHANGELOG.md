@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.1](https://github.com/drewdrewthis/claude-plugins/compare/ship-v0.4.0...ship-v0.4.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **ship:** check who owns a PR before anything else ([#301](https://github.com/drewdrewthis/claude-plugins/issues/301)) ([3c545c1](https://github.com/drewdrewthis/claude-plugins/commit/3c545c1ddc22a50bf607c1a51eb1006b348be7a0))
+* **ship:** guard which PRs get merged and how ([#300](https://github.com/drewdrewthis/claude-plugins/issues/300)) ([da6888d](https://github.com/drewdrewthis/claude-plugins/commit/da6888dd1143e23c56b447889bf3894085819470))
+* **ship:** merge your own reviewed, green PR instead of waiting for a person ([#298](https://github.com/drewdrewthis/claude-plugins/issues/298)) ([2b91fae](https://github.com/drewdrewthis/claude-plugins/commit/2b91fae7767274f9fd10d97beaa4eb9a61182b7e))
+
 ## [0.4.0](https://github.com/drewdrewthis/claude-plugins/compare/ship-v0.3.0...ship-v0.4.0) (2026-12-25)
 
 
