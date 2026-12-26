@@ -18,7 +18,7 @@
     {
       "name": "delegation",
       "source": "./plugins/delegation",
-      "description": "Delegation machinery: /delegate routes a task shape to a specialist from the host's own agent roster, /create-new-sub-agent mints one when none fits (template + linter); /improve returns a better idea, plan or PR via parallel domain lenses; a hook denies the general-purpose subagent; another suggests /improve when a plan or PR is about to be acted on."
+      "description": "Delegation machinery: /delegate routes a task shape to a specialist from the host's own agent roster, /create-new-sub-agent mints one when none fits (template + linter); /improve returns a better idea, plan or PR via parallel domain lenses; /help-me solves what an agent is stuck on with one fresh agent and a cheap swarm; a hook denies the general-purpose subagent; another suggests /improve when a plan or PR is about to be acted on."
     },
     {
       "name": "about-my-person",
