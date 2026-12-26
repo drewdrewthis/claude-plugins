@@ -4,7 +4,7 @@
 
 ## Whose PR
 
-A PR is yours only if your session or task opened it, or you were told to ship it. A shared GitHub login proves nothing. A PR a person opened is never yours, even if you're told to ship it: push to it only if that person asked you to, and never merge it. Release PRs aren't yours by default: follow `~/.knowledge/modules/shared/records/procedures/github/release-please-post-merge/PROCEDURE.md`. Told to ship one: that procedure's merge conditions replace Step 5's `READY`, and don't edit its body. Unsure whose a PR is: it isn't yours.
+A PR is yours only if your session or task opened it, or you were told to ship it. A shared GitHub login proves nothing. A PR a person opened is never yours, even if you're told to ship it: push to it only if that person asked you to, and never merge it. Release PRs aren't yours by default: follow `~/.knowledge/modules/shared/records/procedures/github/release-please-post-merge/PROCEDURE.md`. Told to ship one: that procedure's merge conditions replace Step 5's `READY` and browser proof, and don't edit its body. Unsure whose a PR is: it isn't yours.
 
 **If the PR isn't yours, change nothing: don't push, rebase, un-draft, edit, resolve threads, merge or ask for reviews.** This holds whatever the ready check prints. Run the Step 5 item 1 command once, report its output and what's missing, set `done` (Step 5) and stop: skip the watcher and the loop. If the person who opened it asked you to push, make only that push first.
 
@@ -146,7 +146,7 @@ On your own PR, pending CI obligates you to keep watching to a terminal conclusi
    ```bash
    ~/Projects/langwatch-sweatshop/modules/github/scripts/pr-ready-check.sh --format text <owner> <repo> <N> 2>&1 | grep -E '^overall:|^  FAIL|^  WAIT|^ERROR|^error:|No such file'
    ```
-2. Browser proof (or documented no-UI-surface exception) is embedded in the PR body.
+2. Browser proof (or documented no-UI-surface exception) is embedded in the PR body (release PRs excepted: "Whose PR").
 
 **Merge** your own PR on `READY`, without asking:
 

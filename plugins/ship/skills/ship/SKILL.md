@@ -34,7 +34,7 @@ Write/update `/tmp/claude-ship-flow-$CLAUDE_SESSION_ID` at every phase transitio
 echo '{"pr": <N or null>, "phase": "implement|review|browser-qa|monitor|done"}' > "/tmp/claude-ship-flow-$CLAUDE_SESSION_ID"
 ```
 
-Set `"phase": "done"` **only** as `${CLAUDE_PLUGIN_ROOT}/skills/ship/references/monitor.md` Step 5 allows. On your own PR that also needs browser proof (or documented no-UI-surface exception) embedded in the PR body.
+Set `"phase": "done"` **only** as `${CLAUDE_PLUGIN_ROOT}/skills/ship/references/monitor.md` Step 5 allows. On your own PR (release PRs excepted) that also needs browser proof (or documented no-UI-surface exception) embedded in the PR body.
 
 ## Resuming mid-flow
 
