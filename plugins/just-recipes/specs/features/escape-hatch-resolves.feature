@@ -169,7 +169,7 @@ Feature: The hook advice resolves at run time and never names a path that does n
     Then no just call is logged
 
   # AC 9: the dead path is gone from the skill and the hook.
-  # evidence: grep -nF 'Always-resolving' SKILL.md returns 0 lines, and the sentence "The hook names the wrap command only when a wrap recipe resolves; when it names none, no usable wrap recipe resolved." appears once
+  # evidence: grep -nF 'Always-resolving' SKILL.md returns 0 lines, and the sentence "When the hook gives advice (a recipe matched, or strict mode), it names the wrap command if a wrap recipe resolves; advice that names none means no usable wrap recipe resolved. No advice says nothing about wrap." appears once
   Scenario: The fixed escape-hatch text is removed
     Given the skill file
     When it is searched for the old claim

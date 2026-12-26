@@ -13,8 +13,8 @@ when_to_use: Use when the user asks to run, test, build, deploy, lint or release
   - `strict` = **deny.** Every non-allowlisted command is blocked — use a recipe, or the wrap command the hook names (if any).
   - `off` / `0` = silent.
 - Passes untouched: `just ...` (every segment of a chain), and the read-only verbs `cd`, `pwd`, `echo`, `ls`, `cat`, `command -v`, `which`. Everything else is raw execution, command substitution (`$(...)`, backticks) included.
-- Escape hatch: a `wrap` recipe runs the command under timeout/output-cap guardrails and logs it. The hook names the wrap command only when a wrap recipe resolves; when it names none, no usable wrap recipe resolved. The hook names a project recipe `wrap` first, else the `wrap` of the optional global library at `~/.claude/just/justfile`, present only if your machine provides it (`JUST_GLOBAL_JUSTFILE` overrides the path); `wrap-report` also comes from that optional library.
-- No wrap named: in nudge mode the command already ran, so add a recipe for next time. In strict mode, add a recipe to the project justfile and run that; if you cannot, stop and ask the user.
+- Escape hatch: a `wrap` recipe runs the command under timeout/output-cap guardrails and logs it. When the hook gives advice (a recipe matched, or strict mode), it names the wrap command if a wrap recipe resolves; advice that names none means no usable wrap recipe resolved. No advice says nothing about wrap. The hook names a project recipe `wrap` first, else the `wrap` of the optional global library at `~/.claude/just/justfile`, present only if your machine provides it (`JUST_GLOBAL_JUSTFILE` overrides the path); `wrap-report` also comes from that optional library.
+- Advice with no wrap named: in nudge mode the command already ran, so add a recipe for next time. In strict mode, add a recipe to the project justfile and run that; if you cannot, stop and ask the user.
 - Optional project wiring, if your machine provides the global library — add to the project justfile to expose its recipes as `global::<recipe>`:
 
   ```just
