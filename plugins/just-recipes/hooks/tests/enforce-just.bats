@@ -108,6 +108,15 @@ decision() { printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecision //
 context()  { printf '%s' "$1" | jq -r '.hookSpecificOutput.additionalContext // empty' 2>/dev/null; }
 reason()   { printf '%s' "$1" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty' 2>/dev/null; }
 
+# allowed_quietly <output> -> 0 when the hook answered an explicit allow with no
+# additionalContext key. The allow matters: with no answer at all, the command
+# could fall through to a permission prompt.
+allowed_quietly() {
+  printf '%s' "$1" | jq -e '.hookSpecificOutput
+    | .hookEventName == "PreToolUse" and .permissionDecision == "allow"
+      and (has("additionalContext") | not)' >/dev/null
+}
+
 # has <text> <literal>   -> 0 when the literal is in the text
 # lacks <text> <literal> -> 0 when it is not. Functions (not `!`) so a failure
 # trips bats errexit anywhere in a test.
@@ -200,12 +209,11 @@ canned_text() { hook_text "$1" "${2:-}" "${3:-$EMPTYDIR}" "$CBIN" CANNED_DIR="$C
 
 # --- passthrough / fail-open ---------------------------------------------
 
-@test "no project justfile and no global library -> generic nudge, still allows" {
+@test "no project justfile and no global library -> allows with no advice" {
   rm -rf "$FAKE_HOME/.claude"
   run run_hook "wget http://x" "" "$EMPTYDIR"
   [ "$status" -eq 0 ]
-  [ "$(decision "$output")" = "allow" ]
-  context "$output" | grep -q "No recipe covers this yet"
+  allowed_quietly "$output"
 }
 
 @test "allowlisted 'just build' -> silent passthrough" {
@@ -231,11 +239,10 @@ canned_text() { hook_text "$1" "${2:-}" "${3:-$EMPTYDIR}" "$CBIN" CANNED_DIR="$C
   context "$output" | grep -q "sync-files"
 }
 
-@test "generic nudge when no recipe plausibly matches" {
+@test "no recipe plausibly matches -> allows with no advice" {
   run run_hook "wget http://x"
   [ "$status" -eq 0 ]
-  [ "$(decision "$output")" = "allow" ]
-  context "$output" | grep -q "No recipe covers this yet"
+  allowed_quietly "$output"
 }
 
 # --- wrap.log backlog -----------------------------------------------------
@@ -320,8 +327,7 @@ JF
   ' _ "$GLOBDIR" "$STUB" "$FAKE_HOME" "$CODEX_ROOT" "$HOOK"
 
   [ "$status" -eq 0 ]
-  context "$output" | grep -qv "build"
-  context "$output" | grep -q "No recipe covers this yet"
+  allowed_quietly "$output"
 }
 
 @test "wrap.log is created with owner-only 0600 permissions" {
@@ -399,7 +405,7 @@ JF
   [ -z "$output" ]
 }
 
-@test "just --list erroring (stub exits 2) -> exit 0, generic nudge, never a deny" {
+@test "just --list erroring (stub exits 2) -> exit 0, allows with no advice, never a deny" {
   ERRBIN="$SCRATCH/errbin"
   mkdir -p "$ERRBIN"
   cat > "$ERRBIN/just" <<'SH'
@@ -413,8 +419,7 @@ SH
       PATH="$2:$PATH" HOME="$3" CODEX_ROOT="$4" CLAUDE_PROJECT_DIR="$5" bash "$6"
   ' _ "$(payload "rsync -a src dst")" "$ERRBIN" "$FAKE_HOME" "$CODEX_ROOT" "$JUSTDIR" "$HOOK"
   [ "$status" -eq 0 ]
-  [ "$(decision "$output")" = "allow" ]
-  context "$output" | grep -q "No recipe covers this yet"
+  allowed_quietly "$output"
 }
 
 @test "strict + just --list erroring -> exit 0 but deny (fail-open is exit-code only)" {
@@ -452,11 +457,10 @@ SH
   awk -F'\t' '{ if ($2!="hook" || $3!="global") exit 1; if (index($4,"tmux send-keys")==0) exit 1 }' "$WRAPLOG"
 }
 
-@test "no project justfile: an unmatched command still nudges and logs" {
+@test "no project justfile: an unmatched command is allowed with no advice and logged" {
   run run_hook "bash some-script.sh" "" "$EMPTYDIR"
   [ "$status" -eq 0 ]
-  [ "$(decision "$output")" = "allow" ]
-  context "$output" | grep -q "No recipe covers this yet"
+  allowed_quietly "$output"
   [ -f "$WRAPLOG" ]
   grep -q "bash some-script.sh" "$WRAPLOG"
 }
@@ -507,8 +511,7 @@ JF
 @test "a project justfile wins: global recipes are not consulted" {
   run run_hook "tmux send-keys -t x hi"
   [ "$status" -eq 0 ]
-  [ "$(decision "$output")" = "allow" ]
-  context "$output" | grep -q "No recipe covers this yet"
+  allowed_quietly "$output"
 }
 
 @test "submodule recipes are listed when just supports --list-submodules" {
@@ -574,15 +577,17 @@ no_global_refs() { [ -n "$1" ] || return 1; ! printf '%s' "$1" | grep -qE -- '--
 # no_hatch <text> -> 0 when the text names no hatch command. Fails on empty text.
 no_hatch() { lacks "$1" '<your command>' && lacks "$1" 'Escape hatch:'; }
 
-CMD='wget http://x'
+# In nudge mode only a matched command gets advice text: CMD matches the project
+# recipe `build`, GCMD the global recipe `send`. Where no recipe can match, the
+# text comes from strict mode.
+CMD='build --release'
+GCMD='send hi'
 hatch_global() { printf 'just --justfile %s -d . wrap "<your command>"' "$(printf '%q' "$1")"; }
 
-@test "no hatch: no project justfile and no global file -> no global path, no wrap" {
+@test "no hatch: no project justfile and no global file -> no hatch command" {
   rm -rf "$FAKE_HOME/.claude"
-  t="$(hook_text "$CMD" "" "$EMPTYDIR")"
-  no_global_refs "$t"
+  t="$(hook_text "$CMD" strict "$EMPTYDIR")"
   no_hatch "$t"
-  lacks "$t" "wrap"
 }
 
 @test "no hatch: strict with no global file -> the reason names no global path" {
@@ -591,34 +596,33 @@ hatch_global() { printf 'just --justfile %s -d . wrap "<your command>"' "$(print
   no_global_refs "$t"
 }
 
-@test "no hatch: a dangling-symlink global file -> no global path, no wrap" {
+@test "no hatch: a dangling-symlink global file -> no global path, no hatch command" {
   rm "$FAKE_HOME/.claude/just/justfile"
   ln -s "$SCRATCH/nope" "$FAKE_HOME/.claude/just/justfile"
-  t="$(hook_text "$CMD" "" "$EMPTYDIR")"
+  t="$(hook_text "$CMD" strict "$EMPTYDIR")"
   no_global_refs "$t"
   no_hatch "$t"
-  lacks "$t" "wrap"
 }
 
 @test "global hatch: a global wrap recipe and an empty project dir -> the global form is named" {
   add_wrap "$FAKE_HOME/.claude/just/justfile"
-  t="$(hook_text "$CMD" "" "$EMPTYDIR")"
+  t="$(hook_text "$GCMD" "" "$EMPTYDIR")"
   has "$t" "$(hatch_global "$FAKE_HOME/.claude/just/justfile")"
 }
 
 @test "global hatch: JUST_GLOBAL_JUSTFILE with a space in the path -> that path is named, quoted" {
   ALT="$SCRATCH/my lib"
   mkdir -p "$ALT"
-  printf 'wrap +cmd:\n    @echo w\n' > "$ALT/justfile"
-  t="$(hook_text "$CMD" "" "$EMPTYDIR" "$STUB" JUST_GLOBAL_JUSTFILE="$ALT/justfile")"
+  printf 'send:\n    @echo s\n\nwrap +cmd:\n    @echo w\n' > "$ALT/justfile"
+  t="$(hook_text "$GCMD" "" "$EMPTYDIR" "$STUB" JUST_GLOBAL_JUSTFILE="$ALT/justfile")"
   has "$t" "$(hatch_global "$ALT/justfile")"
 }
 
 @test "global hatch: JUST_GLOBAL_JUSTFILE with a dollar and a quote in the path -> the %q form is named" {
   ALT="$SCRATCH"'/we$ird"lib'
   mkdir -p "$ALT"
-  printf 'wrap +cmd:\n    @echo w\n' > "$ALT/justfile"
-  t="$(hook_text "$CMD" "" "$EMPTYDIR" "$STUB" JUST_GLOBAL_JUSTFILE="$ALT/justfile")"
+  printf 'send:\n    @echo s\n\nwrap +cmd:\n    @echo w\n' > "$ALT/justfile"
+  t="$(hook_text "$GCMD" "" "$EMPTYDIR" "$STUB" JUST_GLOBAL_JUSTFILE="$ALT/justfile")"
   has "$t" "$(hatch_global "$ALT/justfile")"
   has "$t" "just --justfile $(printf '%q' "$ALT/justfile") --list"
   lacks "$t" "'just --justfile"
@@ -664,7 +668,8 @@ hatch_global() { printf 'just --justfile %s -d . wrap "<your command>"' "$(print
 @test "near miss: global recipes wrap-report, unwrap and tools::rewrap -> no hatch" {
   init_canned
   canned_put global.summary "send wrap-report unwrap tools::rewrap"
-  t="$(canned_text "$CMD")"
+  canned_put global.list "$(printf 'Available recipes:\n    send')"
+  t="$(canned_text "$GCMD")"
   no_hatch "$t"
 }
 
@@ -678,7 +683,7 @@ hatch_global() { printf 'just --justfile %s -d . wrap "<your command>"' "$(print
 
 @test "broken justfiles: every just probe fails -> no hatch" {
   init_canned
-  t="$(canned_text "$CMD" "" "$JUSTDIR")"
+  t="$(canned_text "$CMD" strict "$JUSTDIR")"
   no_hatch "$t"
 }
 
@@ -691,7 +696,8 @@ hatch_global() { printf 'just --justfile %s -d . wrap "<your command>"' "$(print
 @test "broken project justfile and a good global with wrap -> the global form is named" {
   init_canned
   canned_put global.summary "send wrap"
-  t="$(canned_text "$CMD" "" "$JUSTDIR")"
+  canned_put global.list "$(printf 'Available recipes:\n    send')"
+  t="$(canned_text "$GCMD" "" "$JUSTDIR")"
   has "$t" "$(hatch_global "$FAKE_HOME/.claude/just/justfile")"
 }
 
@@ -709,14 +715,14 @@ hatch_global() { printf 'just --justfile %s -d . wrap "<your command>"' "$(print
 }
 
 @test "list hint: only the global file resolves -> 'just --justfile <path> --list' is named" {
-  t="$(hook_text "$CMD" "" "$EMPTYDIR")"
+  t="$(hook_text "$GCMD" "" "$EMPTYDIR")"
   has "$t" "just --justfile $FAKE_HOME/.claude/just/justfile --list"
   lacks "$t" "'just --justfile"
 }
 
 @test "list hint: nothing resolves -> 'just --list' is not named" {
   rm -rf "$FAKE_HOME/.claude"
-  t="$(hook_text "$CMD" "" "$EMPTYDIR")"
+  t="$(hook_text "$CMD" strict "$EMPTYDIR")"
   lacks "$t" "just --list"
 }
 
@@ -762,7 +768,7 @@ calls() {
 
 @test "cost: no project justfile and a global file runs at most 4 just calls" {
   count_stub
-  hook_env "$CMD" "" "$EMPTYDIR" "$CNT" >/dev/null
+  hook_env "$GCMD" "" "$EMPTYDIR" "$CNT" >/dev/null
   [ "$(calls)" -ge 1 ]
   [ "$(calls)" -le 4 ]
 }
