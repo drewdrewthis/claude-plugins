@@ -4,9 +4,9 @@
 
 ## Whose PR
 
-A PR is yours only if your session or task opened it, or you were told to ship it. A shared GitHub login proves nothing. A PR a person opened is never yours, even if you're told to ship it: push to it only if that person asked you to, and never merge it. Release PRs aren't yours by default: follow `~/.knowledge/modules/shared/records/procedures/github/release-please-post-merge/PROCEDURE.md`. Unsure: it isn't yours.
+A PR is yours only if your session or task opened it, or you were told to ship it. A shared GitHub login proves nothing. A PR a person opened is never yours, even if you're told to ship it: push to it only if that person asked you to, and never merge it. Release PRs aren't yours by default: follow `~/.knowledge/modules/shared/records/procedures/github/release-please-post-merge/PROCEDURE.md`. Told to ship one: that procedure's merge conditions replace Step 5's `READY`, and don't edit its body. Unsure whose a PR is: it isn't yours.
 
-**If the PR isn't yours, change nothing: don't push, rebase, un-draft, edit, resolve threads, merge or ask for reviews.** This holds whatever the ready check prints. Run the Step 3 check once, report its result and what's missing, set `done` (Step 5) and stop: skip the watcher and the loop. If the person who opened it asked you to push, make only that push first.
+**If the PR isn't yours, change nothing: don't push, rebase, un-draft, edit, resolve threads, merge or ask for reviews.** This holds whatever the ready check prints. Run the Step 5 item 1 command once, report its output and what's missing, set `done` (Step 5) and stop: skip the watcher and the loop. If the person who opened it asked you to push, make only that push first.
 
 ## Your own PR
 
@@ -138,7 +138,7 @@ Callers MUST test `overall == "READY"`, `"AWAITING_HUMAN"` or `"MERGED"` positiv
 
 ## Step 4 — Never claim ready on pending/failing CI
 
-Pending CI obligates you to keep watching to a terminal conclusion — never hand off, never claim done, while any check is FAILING or PENDING. A red base branch is still red for you; don't present an inherited failure as fixed. State CI state out loud on any handoff.
+On your own PR, pending CI obligates you to keep watching to a terminal conclusion — never hand off, never claim done, while any check is FAILING or PENDING. A red base branch is still red for you; don't present an inherited failure as fixed. On any PR, state CI state out loud on a handoff.
 
 ## Step 5 — Merge your own PR, then set `done`
 
