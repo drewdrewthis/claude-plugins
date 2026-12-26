@@ -1,8 +1,8 @@
 #!/bin/bash
 # PreToolUse (Bash) hook: nudge raw bash toward just recipes EVERYWHERE — in
 # every repo, whether or not a project justfile resolves. Default is a NUDGE
-# (permissionDecision=allow + additionalContext); JUST_RECIPES_ENFORCE=strict
-# restores the old hard block; off/0 is a kill switch.
+# (permissionDecision=allow, plus additionalContext when a recipe matches);
+# JUST_RECIPES_ENFORCE=strict restores the old hard block; off/0 is a kill switch.
 # The advice text is built at run time: it names a `wrap` escape hatch (project
 # recipe `wrap`, else the global library's `wrap`; never a module form) and a
 # `just --list` command only when `just` shows they resolve, never a fixed path.
@@ -17,11 +17,11 @@ deny() {
 }
 
 nudge() {
-  # $1: the full additionalContext text. Every non-allowlisted raw command is
-  # nudged, so "no recipe matched" is a backlog prompt (write one), not a
-  # reason to stay silent.
+  # $1: the full additionalContext text, empty when no recipe matched. The key is
+  # then left out, but the explicit allow stays: without it an unmatched command
+  # could fall through to a permission prompt.
   jq -nc --arg c "$1" \
-    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"allow",additionalContext:$c}}' 2>/dev/null
+    '{hookSpecificOutput:({hookEventName:"PreToolUse",permissionDecision:"allow"} + (if $c == "" then {} else {additionalContext:$c} end))}' 2>/dev/null
   exit 0
 }
 
@@ -181,15 +181,11 @@ strict_reason() {
   printf '%s' "Raw bash is funneled through just here.${list_hint:+ $list_hint} $tail"
 }
 
-# Nudge text. $1 = list hint, $2 = hatch, $3 = matched recipe names (any may be empty).
+# Nudge text. $1 = list hint, $2 = hatch (both may be empty), $3 = matched recipe names.
 nudge_text() {
   local list_hint="$1" hatch="$2" matched="$3" hatch_sentence=""
   [ -n "$hatch" ] && hatch_sentence="Escape hatch: $hatch."
-  if [ -n "$matched" ]; then
-    printf '%s' "A just recipe may cover this ($matched).${list_hint:+ $list_hint}${hatch_sentence:+ $hatch_sentence} To add a recipe: see the just-recipes skill."
-  else
-    printf '%s' "No recipe covers this yet: add one (see the just-recipes skill)${hatch:+, or run it under the escape hatch}.${list_hint:+ $list_hint}${hatch_sentence:+ $hatch_sentence}"
-  fi
+  printf '%s' "A just recipe may cover this ($matched).${list_hint:+ $list_hint}${hatch_sentence:+ $hatch_sentence} To add a recipe: see the just-recipes skill."
 }
 
 # Allowlist check for one command segment.
@@ -313,13 +309,13 @@ if [ "$all_ok" -eq 1 ] && [ "$subshell" -eq 0 ]; then
   exit 0
 fi
 
-# Build the recipe listing. The nudge fires in every repo; the listing source is
+# Build the recipe listing. The hook acts in every repo; the listing source is
 #   1. the project justfile, listed WITH submodules when just supports the flag
 #      so a mounted `mod global` library shows up as global::<recipe>;
 #   2. otherwise the global library (JUST_GLOBAL_JUSTFILE, default
 #      ~/.claude/just/justfile) when it lists, so a repo with no justfile of its
 #      own still sees the shared recipes;
-#   3. otherwise nothing — the command is still nudged, generically.
+#   3. otherwise nothing — no recipe can match, so the command is only logged.
 # have_project and global_listed record which listing resolved, so the advice names only a real one.
 dir="${CLAUDE_PROJECT_DIR:-$PWD}"
 global_jf="${JUST_GLOBAL_JUSTFILE:-$HOME/.claude/just/justfile}"
@@ -364,8 +360,8 @@ case "$mode" in
   strict) deny "$(strict_reason "$list_hint" "$hatch")" ;;
 esac
 
-# Nudge (default). A matched recipe is named; no match still nudges, pointing
-# at the backlog. The lexer breaks on command substitution before flushing a
+# Nudge (default). A matched recipe is named; no match is allowed without advice.
+# The lexer breaks on command substitution before flushing a
 # full segment, so bad_seg is unreliable when subshell=1; match against the
 # whole command's first real word instead.
 if [ "$subshell" -eq 1 ]; then
@@ -379,4 +375,6 @@ matched=""
 if [ -n "$word" ] && [ -n "$listing" ]; then
   matched=$(match_recipes "$listing" "$word") || matched=""
 fi
-nudge "$(nudge_text "$list_hint" "$hatch" "$matched")"
+advice=""
+[ -n "$matched" ] && advice=$(nudge_text "$list_hint" "$hatch" "$matched")
+nudge "$advice"

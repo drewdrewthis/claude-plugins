@@ -9,13 +9,14 @@ Feature: The hook advice resolves at run time and never names a path that does n
   module `wrap` is never named, because a mounted module recipe runs in the
   module's directory, not the caller's, unless it has [no-cd]. With no hatch the
   hook names no hatch and no global path. A global path in any printed command is
-  shell-quoted (printf %q). It always exits 0.
+  shell-quoted (printf %q). It always exits 0. In nudge mode the text is printed
+  only when a recipe matches the command, so "the text" below assumes a match.
 
-  # proves: hooks/tests/enforce-just.bats "no hatch: no project justfile and no global file -> no global path, no wrap"
-  Scenario: No global file, no hatch and no global path
-    Given no project justfile and no global file
+  # proves: hooks/tests/enforce-just.bats "no hatch: no project justfile and no global file -> no hatch command"
+  Scenario: No global file, no hatch
+    Given strict mode, no project justfile and no global file
     When a non-allowlisted command runs
-    Then the text holds no --justfile, no .claude/just/justfile, no just --list, no <your command>, no Escape hatch: and no wrap
+    Then the reason holds no <your command> and no Escape hatch:
 
   # proves: hooks/tests/enforce-just.bats "no hatch: strict with no global file -> the reason names no global path"
   Scenario: No global file, the strict reason names no global path
@@ -23,11 +24,11 @@ Feature: The hook advice resolves at run time and never names a path that does n
     When a non-allowlisted command runs
     Then the reason holds no --justfile, no .claude/just/justfile and no just --list
 
-  # proves: hooks/tests/enforce-just.bats "no hatch: a dangling-symlink global file -> no global path, no wrap"
+  # proves: hooks/tests/enforce-just.bats "no hatch: a dangling-symlink global file -> no global path, no hatch command"
   Scenario: A dangling symlink counts as absent
-    Given the global path is a symlink to a missing file
+    Given strict mode and a global path that is a symlink to a missing file
     When a non-allowlisted command runs
-    Then the text holds no global path, no hatch and no wrap
+    Then the reason holds no global path and no hatch
 
   # proves: hooks/tests/enforce-just.bats "global hatch: a global wrap recipe and an empty project dir -> the global form is named"
   Scenario: A global wrap recipe is named with the global form
@@ -91,9 +92,9 @@ Feature: The hook advice resolves at run time and never names a path that does n
 
   # proves: hooks/tests/enforce-just.bats "broken justfiles: every just probe fails -> no hatch"
   Scenario: Broken justfiles give no hatch
-    Given every just call fails
+    Given strict mode and every just call fails
     When a non-allowlisted command runs
-    Then the text holds no <your command> and no Escape hatch:
+    Then the reason holds no <your command> and no Escape hatch:
 
   # proves: hooks/tests/enforce-just.bats "broken justfiles: every just probe fails -> the hook exits 0"
   Scenario: Broken justfiles never fail the hook
@@ -127,9 +128,9 @@ Feature: The hook advice resolves at run time and never names a path that does n
 
   # proves: hooks/tests/enforce-just.bats "list hint: nothing resolves -> 'just --list' is not named"
   Scenario: No listing, no list hint
-    Given neither a project nor a global justfile
+    Given strict mode and neither a project nor a global justfile
     When a non-allowlisted command runs
-    Then the text does not hold just --list
+    Then the reason does not hold just --list
 
   # proves: hooks/tests/enforce-just.bats "strict with no hatch -> deny, and the reason names JUST_RECIPES_ENFORCE=off"
   Scenario: Strict with no hatch still denies and names the kill switch

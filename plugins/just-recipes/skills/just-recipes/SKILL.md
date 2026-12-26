@@ -9,7 +9,7 @@ when_to_use: Use when the user asks to run, test, build, deploy, lint or release
 ## Enforcement model
 
 - A PreToolUse hook acts on raw Bash in every repo. `JUST_RECIPES_ENFORCE`:
-  - unset / default = **nudge.** The command runs; `additionalContext` names a matching recipe, or says none covers it yet.
+  - unset / default = **nudge.** The command runs; `additionalContext` names a matching recipe; when none matches it adds no text and only logs the command.
   - `strict` = **deny.** Every non-allowlisted command is blocked — use a recipe, or the wrap command the hook names (if any).
   - `off` / `0` = silent.
 - Passes untouched: `just ...` (every segment of a chain), and the read-only verbs `cd`, `pwd`, `echo`, `ls`, `cat`, `command -v`, `which`. Everything else is raw execution, command substitution (`$(...)`, backticks) included.
