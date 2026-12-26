@@ -476,6 +476,10 @@ normalize_and_collect() {
                         slug="$(_slug_of_id "$id")"
                         base="$(basename "$rel")"; dir="$(dirname "$rel")"
                         want="${slug}.md"
+                        # A procedure is a directory; its two files keep their
+                        # fixed names, which every reader and /evolve-procedure
+                        # look for.
+                        case "$base" in PROCEDURE.md|EVOLUTION.md) want="$base" ;; esac
                         if [ "$base" != "$want" ]; then
                             # The new name comes from file content (the id), so
                             # it must stay one filename component in the same

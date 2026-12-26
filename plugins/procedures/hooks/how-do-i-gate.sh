@@ -97,9 +97,8 @@ ts_is_marked "$SID" how_do_i && exit 0
 # invoked. It therefore fires only when we are certain, and introduces no new
 # way to wedge. What it misses: skills on disk but disabled in session config.
 # Costs one builtin test, no fork.
-# PLUGIN ADAPTATION: owner-directed — the how-do-i skill alias is removed
-# (dec.2026-11-26-agent-system-revamp-steps-3-6); the gate asks for and checks
-# what-do-i-know, the skill it always forwarded to.
+# PLUGIN ADAPTATION: owner-directed — the gate asks for and checks
+# what-do-i-know; a /how-do-i run satisfies it too (turn-state-record.sh).
 [ -r "$SCRIPT_DIR/../skills/what-do-i-know/SKILL.md" ] \
     || gate_failopen "how-do-i" "skill-unresolvable" "$SID"
 

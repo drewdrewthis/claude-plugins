@@ -17,8 +17,8 @@
 # only THIS plugin's namespace ("procedures") is accepted, not `*:what-do-i-know`.
 #
 # PLUGIN ADAPTATION: owner-directed (dec.2026-11-26-agent-system-revamp-steps-3-6):
-# the deprecated how-do-i/am-i-done skill aliases are removed, so only
-# what-do-i-know/adherence-check mark a KEY. The KEY names (how_do_i, am_i_done)
+# the am-i-done alias is removed; /how-do-i is back as a skill of its own, so a
+# lookup through it or through what-do-i-know marks the same KEY. The KEY names (how_do_i, am_i_done)
 # and the gate names stay — they are state and machinery, not skill names.
 #
 # FAIL-OPEN: no jq, unparseable payload, unwritable state => exit 0 silently.
@@ -35,7 +35,7 @@ TOOL_NAME="$(printf '%s' "$INPUT" | jq -r '(.tool_name // .tool) // empty' 2>/de
 
 SKILL="$(printf '%s' "$INPUT" | jq -r '(.tool_input.skill // .input.skill) // empty' 2>/dev/null || true)"
 case "$SKILL" in
-    what-do-i-know|procedures:what-do-i-know) KEY="how_do_i" ;;
+    how-do-i|procedures:how-do-i|what-do-i-know|procedures:what-do-i-know) KEY="how_do_i" ;;
     adherence-check|procedures:adherence-check) KEY="am_i_done" ;;
     *) exit 0 ;;
 esac

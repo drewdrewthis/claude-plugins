@@ -2,7 +2,7 @@
 # nudge.sh — UserPromptSubmit hook.
 #
 # SINGLE RESPONSIBILITY: discovery, not enforcement. Print ONE short reminder
-# that /what-do-i-know and /adherence-check exist, then (PLUGIN ADAPTATION,
+# that /how-do-i, /what-do-i-know and /adherence-check exist, then (PLUGIN ADAPTATION,
 # no upstream counterpart) up to RECORD_HINTS_MAX records whose frontmatter
 # shares words with the prompt, from scripts/record-hints.sh. how-do-i-gate.sh
 # and am-i-done-gate.sh used to force the two skills; both are soft (off) by
@@ -37,7 +37,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd 2>/dev/null)" || exit 0
 ga_binds_main "$INPUT" || exit 0
 ge_enabled "NUDGE" || exit 0
 
-echo "Available: /what-do-i-know (knowledge retrieval), /adherence-check (finished-work review)."
+echo "Available: /how-do-i (how to do something: ask before you act), /what-do-i-know (facts and past decisions), /adherence-check (finished-work review)."
 
 PROMPT="$(printf '%s' "$INPUT" | jq -r '.prompt // empty' 2>/dev/null || true)"
 [ -n "$PROMPT" ] || exit 0

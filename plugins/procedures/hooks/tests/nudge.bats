@@ -11,7 +11,7 @@
 bats_require_minimum_version 1.5.0
 load helpers/common
 
-REMINDER="Available: /what-do-i-know (knowledge retrieval), /adherence-check (finished-work review)."
+REMINDER="Available: /how-do-i (how to do something: ask before you act), /what-do-i-know (facts and past decisions), /adherence-check (finished-work review)."
 
 setup() {
   clear_gate_switches

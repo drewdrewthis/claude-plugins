@@ -1237,3 +1237,13 @@ _evil_fm() { _fm "$1" fm.placeholder; sed -i.bak "s|^id: .*|id: $2|" "$1"; rm -f
   [ -z "$(git -C "$ROOT" status --porcelain)" ]
   [ -z "$(find "$FIX" -name 'pwn3*' -print)" ]
 }
+
+@test "a procedure directory's PROCEDURE.md and EVOLUTION.md keep their names" {
+  local d="$ROOT/records/procedures/git/x"; mkdir -p "$d"
+  _fm "$d/PROCEDURE.md" proc.git.x; _fm "$d/EVOLUTION.md" proc.git.x.evolution
+  _run_gate --root "$ROOT" --paths "records/procedures/git/x/PROCEDURE.md records/procedures/git/x/EVOLUTION.md" \
+    --what x --why w --source s --evidence e
+  [ "$status" -eq 0 ]
+  [ -f "$d/PROCEDURE.md" ]; [ -f "$d/EVOLUTION.md" ]
+  [ "$(git -C "$ROOT" show --name-only --format= HEAD -- records/procedures | wc -l)" -eq 2 ]
+}

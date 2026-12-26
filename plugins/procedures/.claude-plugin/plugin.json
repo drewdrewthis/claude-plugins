@@ -1,7 +1,7 @@
 {
   "name": "procedures",
   "version": "0.18.2",
-  "description": "Knowledge system: /what-do-i-know router (any record kind — procedures, decisions, solutions, references), /update-records (procedure/decision/solution + templates), /adherence-check cold-read review, a nudge that reminds both exist and lists related records, and soft-by-default gate hooks — how-do-i-gate (PreToolUse) + am-i-done-gate (Stop), off unless armed — plus librarian-poke (async Stop hook that wakes a librarian agent to drain session transcripts into the knowledge store; supersedes evolve-sweep, kept but disabled by default), from orchard-codex develop-sweatshop.",
+  "description": "Knowledge system: /how-do-i (one plain question, the steps, and helpers for what is missing), /what-do-i-know router (any record kind — procedures, decisions, solutions, references), /update-records (procedure/decision/solution + templates), /adherence-check cold-read review, a nudge that reminds both exist and lists related records, and soft-by-default gate hooks — how-do-i-gate (PreToolUse) + am-i-done-gate (Stop), off unless armed — plus librarian-poke (async Stop hook that wakes a librarian agent to drain session transcripts into the knowledge store; supersedes evolve-sweep, kept but disabled by default), from orchard-codex develop-sweatshop.",
   "author": {
     "name": "Drü"
   },
@@ -46,7 +46,7 @@
       "type": "boolean",
       "default": true,
       "title": "Enable the discovery nudge",
-      "description": "Print one reminder per turn that /what-do-i-know and /adherence-check exist, then up to 5 records whose frontmatter shares words with the prompt (keyword match, no model). ON by default. Set false to turn this off; also settable per-invocation as PROCEDURES_ENABLE_NUDGE=false."
+      "description": "Print one reminder per turn that /how-do-i, /what-do-i-know and /adherence-check exist, then up to 5 records whose frontmatter shares words with the prompt (keyword match, no model). ON by default. Set false to turn this off; also settable per-invocation as PROCEDURES_ENABLE_NUDGE=false."
     }
   }
 }
