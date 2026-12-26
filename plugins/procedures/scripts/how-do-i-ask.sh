@@ -18,8 +18,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROMISES="$SCRIPT_DIR/promises.sh"
 # shellcheck source=lib/stores.sh
 source "$SCRIPT_DIR/lib/stores.sh"
-# shellcheck source=lib/how-do-i-records.sh
-source "$SCRIPT_DIR/lib/how-do-i-records.sh"
+# shellcheck source=lib/how-do-i-drafts.sh
+source "$SCRIPT_DIR/lib/how-do-i-drafts.sh"
 
 [ -z "${HOWDOI_HELPER:-}" ] || { echo "how-do-i: a helper may not ask the library again" >&2; exit 1; }
 case "${1:-}" in -h|--help) sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
@@ -33,7 +33,13 @@ log_open() { # <records-json> <missing-json>
         || { ID=""; echo "how-do-i: WARNING: could not log this question" >&2; }
 }
 
-if ! OUT="$(bash "$SCRIPT_DIR/how-do-i.sh" --json --question "$QUESTION" \
+# The library, plus the drafts as one more store. Those get an index of their
+# own: the usual one is shared with lookups that must not see drafts.
+SPEC="$(_stores_resolve_roots_spec)"
+INDEX=()
+[ ! -d "$HD_DIR/records" ] || { SPEC="$SPEC:$HD_DIR"; INDEX=(--index-dir "$HD_DIR/index"); }
+
+if ! OUT="$(CODEX_STORE_ROOTS="$SPEC" bash "$SCRIPT_DIR/how-do-i.sh" --json --question "$QUESTION" ${INDEX[@]+"${INDEX[@]}"} \
         --answer-prompt "$SCRIPT_DIR/../skills/how-do-i/references/answer.prompt.md")"; then
     log_open '[]' '["lookup failed: the library could not be searched"]'
     echo "The lookup failed, so this is NOT a sign that the library has nothing. Logged as ${ID:-nothing}." >&2
@@ -60,26 +66,33 @@ else
         | if . == null then . else map(select(startswith("outdated:") and (startswith("outdated: proc.") | not) | not)) | .[:3] end' <<<"$OUT")"
 fi
 
-# A procedure that already has an untried proposed change needs somebody to try
-# it, not a second proposal every time it is asked about.
-if [ "$MISSING" != "null" ]; then
-    while IFS= read -r rec; do
-        f="$(hr_find "$rec" | cut -f2)"
-        [ -n "$f" ] && grep -q "^$HR_MARK" "$f" || continue
-        MISSING="$(jq -c --arg p "outdated: $rec:" 'map(select(startswith($p) | not))' <<<"$MISSING")"
-        NOTE="$rec has a proposed change nobody has tried yet. If you try it, close with proof."
-    done < <(jq -r '.[] | capture("^outdated: (?<id>[A-Za-z0-9._-]+):").id' <<<"$MISSING")
-fi
+# Said by this script and not left to the model: which drafts were read, and the
+# changes proposed for the procedures used. Those count as used records too, and
+# need somebody to try them, not a second proposal for the same procedure.
+NOTES="$(jq -r '.resolved_ids[]? | select(startswith("draft."))' <<<"$OUT" | while IFS= read -r d; do
+    printf '%s is not checked yet: read it first, and check that it is safe and fits before you run it. %s\n' "$d" "$(hd_file "$d")"
+done)"
+while IFS= read -r rec; do
+    for d in $(hd_changes "$rec"); do
+        NOTES="${NOTES:+$NOTES
+
+}$rec has a proposed change, $d, NOT CHECKED YET. Read it first, and check that it is safe and fits before you use it.
+$(hd_print "$d")"
+        RECORDS="$(jq -c --arg d "$d" '. + [$d]' <<<"$RECORDS")"
+        REST="$(jq -c --arg p "outdated: $rec:" 'if . == null then . else map(select(startswith($p) | not)) end' <<<"$MISSING")"
+        [ "$REST" = "$MISSING" ] || { MISSING="$REST"; NOTHING="Nothing missing that is not proposed above."; }
+    done
+done < <(jq -r '.[]' <<<"$RECORDS")
 
 printf '%s\n\n' "$ANSWER"
-[ -z "${NOTE:-}" ] || printf '%s\n\n' "$NOTE"
+[ -z "$NOTES" ] || printf '%s\n\n' "$NOTES"
 if [ "$MISSING" = "null" ]; then
     log_open "$RECORDS" '[]'
     echo "The librarian did not say whether anything is missing: check the steps before you trust them."
 else
     log_open "$RECORDS" "$MISSING"
     if [ "$MISSING" = "[]" ]; then
-        echo "Nothing missing."
+        echo "${NOTHING:-Nothing missing.}"
     elif [ -n "$ID" ]; then
         # Own process group, no inherited pipes: the asker's call returns at once.
         LOG_FILE="$(procedures_state_dir)/how-do-i-helpers.log"

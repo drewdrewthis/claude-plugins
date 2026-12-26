@@ -18,7 +18,8 @@
 # LOG: one JSON object per line, never edited. Events:
 #   open     id, time, session, agent, cwd, asked, records, missing
 #   filled   id, time, result, record, note           (stage two came back)
-#   close    id, time, result, proof, by              (by: asker | review)
+#   close    id, time, result, proof, by              (by: asker | review; the
+#            review adds confirmed: the drafts whose steps it saw used)
 #   checked  id, time, result, why, by                (review could not tell)
 # The latest close of an id is the one that counts. A "worked" the review finds
 # no proof for counts as open again.
@@ -37,8 +38,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/stores.sh"
 # shellcheck source=lib/mistakes-lock.sh
 source "$SCRIPT_DIR/lib/mistakes-lock.sh"
-# shellcheck source=lib/how-do-i-records.sh
-source "$SCRIPT_DIR/lib/how-do-i-records.sh"
+# shellcheck source=lib/how-do-i-drafts.sh
+source "$SCRIPT_DIR/lib/how-do-i-drafts.sh"
 
 LOG="${HOWDOI_LOG:-$(procedures_state_dir)/how-do-i.jsonl}"
 MAX_CHARS=500
@@ -121,7 +122,7 @@ cmd_summary() {
     printf '%6s %6s %8s %6s  %s\n' worked failed changed open procedure
     state | jq -r '
         [.[] | (.close.result // "open") as $r
-             | ((.open.records // []) + [.filled.record // empty] | unique[] | select(startswith("proc."))) as $rec | {rec: $rec, r: $r}]
+             | ((.open.records // []) | unique[] | select(test("^(proc|draft)\\."))) as $rec | {rec: $rec, r: $r}]
         | group_by(.rec)
         | map({rec: .[0].rec, w: map(select(.r == "worked")) | length, f: map(select(.r == "did not work")) | length,
                c: map(select(.r == "changed")) | length, o: map(select(.r == "open")) | length})
@@ -130,7 +131,7 @@ cmd_summary() {
 }
 
 cmd_close() { # <id> <result> <proof>
-    local id="${1:-}" result="${2:-}" proof="${3:-}" p rec
+    local id="${1:-}" result="${2:-}" proof="${3:-}"
     case "$result" in
         worked|changed) ;;
         did-not-work|"did not work") result="did not work" ;;
@@ -138,29 +139,24 @@ cmd_close() { # <id> <result> <proof>
     esac
     [ -n "$(printf '%s' "$proof" | tr -d '[:space:]')" ] \
         || die "say what proves it, or what was different: close $id $result \"<proof>\"" 2
-    p="$(cmd_show "$id")" || die "no such id: $id (see: promises.sh list)"
-    jq -n --arg id "$id" --arg r "$result" --arg p "$proof" --arg by "${HOWDOI_CLOSED_BY:-asker}" \
-        '{event: "close", id: $id, result: $r, proof: $p, by: $by}' | add_event \
+    cmd_show "$id" >/dev/null || die "no such id: $id (see: promises.sh list)"
+    jq -n --arg id "$id" --arg r "$result" --arg p "$proof" \
+        '{event: "close", id: $id, result: $r, proof: $p, by: "asker"}' | add_event \
         || die "could not write $LOG"
     printf 'Closed %s: %s\n' "$id" "$result"
-    [ "$result" = "worked" ] || return 0
-    # The first use that worked takes the "not checked yet" mark off, once the
-    # review has seen the proof in the transcript: agents say "worked" too easily.
-    # What stage two wrote only counts when the asker read it (HOWDOI_SECOND_READ).
-    [ "${HOWDOI_CLOSED_BY:-asker}" = "review" ] || return 0
-    proof="$(printf '%s' "$proof" | cmd_scrub)"
-    while IFS= read -r rec; do
-        [ -z "$rec" ] || hr_unmark "$rec" "$id" "$proof"
-    done < <(jq -r --arg read "${HOWDOI_SECOND_READ:-}" '(.open.records // [])
-        + [if $read == "1" then .filled.record // empty else empty end] | unique[]' <<<"$p")
 }
 
 cmd_wait() { # <id>
-    local id="$1" p f waited=0 step="${HOWDOI_WAIT_POLL_SECS:-10}"
+    local id="$1" p f alive waited=0 step="${HOWDOI_WAIT_POLL_SECS:-10}"
     while :; do
+        # Asked before the log is read: a helper logs its result, then ends.
+        alive=true; kill -0 "$(readlink "$HD_JOBS/$id" 2>/dev/null)" 2>/dev/null || alive=false
         p="$(cmd_show "$id")" || die "no such id: $id"
         f="$(jq -c '.filled // empty' <<<"$p")"
         [ -z "$f" ] || break
+        # A helper needs a moment to start; after that, not running means stopped.
+        $alive || [ "$waited" -lt "${HOWDOI_START_SECS:-30}" ] \
+            || die "the helper for $id stopped without a result. Start it again: bash $SCRIPT_DIR/how-do-i-fill.sh $id"
         [ "$waited" -lt "${HOWDOI_WAIT_SECS:-3000}" ] || die "stage two of $id is not back after ${waited}s"
         sleep "$step"; waited=$((waited + step))
     done
@@ -168,8 +164,8 @@ cmd_wait() { # <id>
     result="$(jq -r .result <<<"$f")"; rec="$(jq -r '.record // empty' <<<"$f")"
     case "$result" in
         new|updated)
-            printf 'Second answer for %s: %s procedure %s, NOT CHECKED YET.\n\n' "$id" "$result" "$rec"
-            hr_print "$rec" "$id" ;;
+            printf 'Second answer for %s: %s, NOT CHECKED YET. Read it first, and check that it is safe and fits before you run it.\n\n' "$id" "$rec"
+            hd_print "$rec" ;;
         nothing) printf 'Second answer for %s: the helpers found nothing. %s\n' "$id" "$(jq -r '.note // ""' <<<"$f")" ;;
         *) printf 'Second answer for %s: %s. %s\n' "$id" "$result" "$(jq -r '.note // ""' <<<"$f")" ;;
     esac

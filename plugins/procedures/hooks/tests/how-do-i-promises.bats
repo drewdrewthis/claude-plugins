@@ -13,11 +13,10 @@ setup() {
   SCRIPTS="$BATS_TEST_DIRNAME/../../scripts"
   P="$SCRIPTS/promises.sh"
   TMP="$BATS_TEST_TMPDIR"
-  unset CODEX_STORE_ROOTS CODEX_ROOT HOWDOI_HELPER HOWDOI_SAVE_ROOT CLAUDE_CODE_AGENT
+  unset CODEX_STORE_ROOTS CODEX_ROOT HOWDOI_HELPER CLAUDE_CODE_AGENT
   export HOME="$TMP/home" KNOWLEDGE_HOME="$TMP/kh" CLAUDE_CONFIG_DIR="$TMP/cc"
   export PROCEDURES_STATE_DIR="$TMP/state" HOWDOI_LOG="$TMP/log.jsonl"
-  export CLAUDE_CODE_SESSION_ID="sess-1" HOWDOI_MIN_FREE_MB=0 HOWDOI_QUEUE_SECS=0 HOWDOI_WAIT_POLL_SECS=1
-  export COMMIT_RECORDS_NO_PUSH=1
+  export CLAUDE_CODE_SESSION_ID="sess-1" HOWDOI_MIN_FREE_MB=0 HOWDOI_QUEUE_SECS=0 HOWDOI_WAIT_POLL_SECS=1 HOWDOI_START_SECS=3
   export GIT_CONFIG_GLOBAL="$TMP/gitconfig" GIT_CONFIG_SYSTEM=/dev/null
   mkdir -p "$HOME" "$KNOWLEDGE_HOME" "$CLAUDE_CONFIG_DIR" "$PROCEDURES_STATE_DIR"
   git config --global user.name t; git config --global user.email t@example.com
@@ -45,6 +44,7 @@ R
     > "${REC%/*}/EVOLUTION.md"
   git -C "$ROOT" init -q; git -C "$ROOT" add -A; git -C "$ROOT" commit -qm init
 
+  DRAFTS="$PROCEDURES_STATE_DIR/how-do-i-drafts"
   STUB="$TMP/stub"; mkdir -p "$STUB"
   cat > "$STUB/claude" <<'S'
 #!/usr/bin/env bash
@@ -68,6 +68,11 @@ S
 }
 
 reply() { jq -n --arg r "$2" '{result: $r}' > "$STUB/$1.json"; }
+# The library as git sees it: commit, index and every file's bytes.
+lib_state() {
+  git -C "$ROOT" rev-parse HEAD; git -C "$ROOT" status --porcelain -- records
+  find "$ROOT/records" -type f -exec cksum {} + | sort
+}
 last() { tail -n 1 "$HOWDOI_LOG"; }
 open_one() { bash "$P" open "$1" "${2:-[]}" "${3:-[]}"; }   # prints the id
 
@@ -188,12 +193,24 @@ open_one() { bash "$P" open "$1" "${2:-[]}" "${3:-[]}"; }   # prints the id
   want 'MISSING:'; [[ "$out" == *"did not say"* ]]
 }
 
-@test "a procedure with an untried proposed change is not sent to helpers again" {
-  printf '\n## Proposed change (hdi-x): y\n\n> Not checked yet: z\n' >> "$REC"
+@test "a proposed change is shown marked with its procedure, counts as used, and is not asked for again" {
+  mkdir -p "$DRAFTS/changes"
+  printf -- '---\nid: draft.hdi-20260101-aaaaaaaa\nchanges: proc.git.merge-pr\n---\n# Use --auto\n\n> Not checked yet: z\n\nStep 1: --auto.\n' > "$DRAFTS/changes/hdi-20260101-aaaaaaaa.md"
   reply answer $'Steps.\n\nSOURCES: proc.git.merge-pr\nMISSING:\n- outdated: proc.git.merge-pr: flag gone\n- outdated: dec.old: replaced'
   run bash "$SCRIPTS/how-do-i-ask.sh" "q?"
-  [[ "$output" == *"Nothing missing"* && "$output" == *"nobody has tried"* ]]
-  jq -e '.missing==[]' "$HOWDOI_LOG"
+  [[ "$output" == *"Nothing missing that is not proposed above"* && "$output" == *"NOT CHECKED YET"*"Step 1: --auto."* ]]
+  jq -e '.missing==[] and .records==["proc.git.merge-pr","draft.hdi-20260101-aaaaaaaa"]' "$HOWDOI_LOG"
+}
+
+@test "the next asker gets a helper's draft, marked by the script; other lookups never see it" {
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  reply answer "$(printf '1. Boil water.\n\nSOURCES: draft.%s\nMISSING:\n- nothing' "$id")"
+  run bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"
+  [[ "$output" == *"Boil water"*"draft.$id is not checked yet"* ]]
+  last | jq -e --arg d "draft.$id" '.records==[$d]'
+  grep -q '^2 :: ' "$DRAFTS/index/index.txt"
+  bash "$SCRIPTS/how-do-i.sh" --question "tea?" >/dev/null
+  ! grep -rq 'cup of tea' "$PROCEDURES_STATE_DIR/how-do-i-index" "$ROOT" || false
 }
 
 @test "a helper may not ask: no loop" {
@@ -212,32 +229,26 @@ open_one() { bash "$P" open "$1" "${2:-[]}" "${3:-[]}"; }   # prints the id
 # --- stage two ---
 
 write_new() {
-  reply write "$(jq -nc '{action:"new",record_id:"",area:"kitchen",name:"brew-tea",title:"Brew tea",description:"Brew a cup of tea.",keywords:["tea"],body:"## Steps\n1. Boil water. (https://example.com/tea)",reason:"web page"}')"
+  reply write "$(jq -nc '{action:"new",record_id:"",title:"Brew tea",description:"Brew a cup of tea.",body:"## Steps\n1. Boil water. (https://example.com/tea)",reason:"web page"}')"
 }
 
-@test "stage two saves a new procedure as a draft marked not checked yet, and commits it" {
+@test "stage two saves a new procedure as one private draft marked not checked yet, library untouched" {
+  before="$(lib_state)"
   id="$(open_one 'how do I brew tea?' '[]' '["new: brewing tea"]')"; reply web "Boil water. https://example.com/tea"; write_new
   run bash "$SCRIPTS/how-do-i-fill.sh" "$id"
   [ "$status" -eq 0 ]
-  f="$ROOT/records/procedures/kitchen/brew-tea/PROCEDURE.md"
-  grep -q '^id: proc.kitchen.brew-tea$' "$f"; grep -q '^status: draft$' "$f"
+  f="$DRAFTS/records/procedures/$id.md"
+  grep -q "^id: draft.$id$" "$f"; grep -q '^status: draft$' "$f"; grep -q '^# Brew tea$' "$f"
   grep -q "^> Not checked yet.*$id" "$f"
-  grep -q "origin: .*$id" "${f%/*}/EVOLUTION.md"
-  last | jq -e '.event=="filled" and .result=="new" and .record=="proc.kitchen.brew-tea"'
-  [ -z "$(git -C "$ROOT" status --porcelain -- records)" ]
+  [ "$(ls -ld "$DRAFTS" | cut -c1-10)" = "drwx------" ]; [ "$(ls -l "$f" | cut -c1-10)" = "-rw-------" ]
+  [ "$(find "$DRAFTS" -type f | wc -l)" -eq 1 ]
+  last | jq -e --arg d "draft.$id" '.event=="filled" and .result=="new" and .record==$d'
+  [ "$(lib_state)" = "$before" ]
   grep -q 'helper=1' "$STUB/env"
-}
-
-@test "saving commits and never pushes, whatever the environment says" {
-  unset COMMIT_RECORDS_NO_PUSH
-  git init -q --bare "$TMP/remote.git"
-  git -C "$ROOT" remote add origin "$TMP/remote.git"
-  git -C "$ROOT" push -qu origin HEAD
-  before="$(git -C "$TMP/remote.git" for-each-ref)"; at="$(git -C "$ROOT" rev-parse HEAD)"
-  echo "- 2026-08-02 — more." >> "${REC%/*}/EVOLUTION.md"
-  SCRIPT_DIR="$SCRIPTS" bash -c '. "$1/lib/stores.sh"; . "$1/lib/how-do-i-records.sh"; hr_commit "$2" "1 test" "a test" "a test" "$3"' _ "$SCRIPTS" "$ROOT" "${REC%/*}/EVOLUTION.md"
-  [ "$(git -C "$ROOT" rev-parse HEAD)" != "$at" ]
-  [ "$(git -C "$TMP/remote.git" for-each-ref)" = "$before" ]
+  run bash "$P" wait "$id"
+  [[ "$output" == *"NOT CHECKED YET"*"$f"*"1. Boil water."* ]]
+  run bash "$SCRIPTS/how-do-i-fill.sh" "$id"      # a draft is never written over
+  [ "$status" -eq 1 ]; [ "$(jq -r 'select(.event=="filled").result' "$HOWDOI_LOG")" = new ]
 }
 
 @test "the web helper gets no files and the file helper gets no web" {
@@ -249,33 +260,52 @@ write_new() {
   ! sed -n '/== web/,/== write/p' "$STUB/calls" | sed '/== write/,$d' | grep -q 'private finding' || false
 }
 
-@test "stage two never rewrites an existing procedure: it adds a proposed change" {
+@test "stage two never touches an existing procedure: the change is a separate file naming it" {
+  before="$(lib_state)"
   id="$(open_one q '["proc.git.merge-pr"]' '["outdated: proc.git.merge-pr: flag gone"]')"; reply inside "use --auto"
-  reply write "$(jq -nc '{action:"update",record_id:"proc.git.merge-pr",area:"",name:"",title:"Use --auto",description:"",keywords:[],body:"Step 1: use `--auto`.",reason:"seen in work"}')"
+  reply write "$(jq -nc '{action:"update",record_id:"proc.git.merge-pr",title:"Use --auto",description:"",body:"Step 1: use `--auto`.",reason:"seen in work"}')"
   bash "$SCRIPTS/how-do-i-fill.sh" "$id"
-  grep -q '^1. Run `gh pr merge --squash`.$' "$REC"
-  grep -q "^## Proposed change ($id): Use --auto$" "$REC"
-  grep -q "^> Not checked yet" "$REC"; grep -q '^status: active$' "$REC"
-  grep -q "$id" "${REC%/*}/EVOLUTION.md"
-  last | jq -e '.result=="updated" and .record=="proc.git.merge-pr"'
+  f="$DRAFTS/changes/$id.md"
+  grep -q '^changes: proc.git.merge-pr$' "$f"; grep -q "^> Not checked yet" "$f"; grep -q 'use `--auto`' "$f"
+  last | jq -e --arg d "draft.$id" '.result=="updated" and .record==$d'
+  [ "$(lib_state)" = "$before" ]
 }
 
-@test "stage two refuses a record the asker did not use, a bad name, and a leaking body" {
+@test "a helper that is killed does not leave the asker waiting" {
+  id="$(open_one q '[]' '["new: x"]')"
+  sed -i.bak 's|^in=.*|&; case "$in" in *"came up short"*) echo $$ > "$STUB/pid"; exec sleep 60 ;; esac|' "$STUB/claude"
+  bash "$SCRIPTS/how-do-i-fill.sh" "$id" 3>&- & fill=$!
+  for i in $(seq 50); do [ ! -s "$STUB/pid" ] || break; sleep 0.2; done
+  HOWDOI_WAIT_SECS=5 run bash "$P" wait "$id"     # alive: still waiting after the start time
+  [[ "$output" == *"not back after"* ]]
+  kill -9 "$fill"; wait "$fill" || true; kill "$(cat "$STUB/pid")"
+  HOWDOI_WAIT_SECS=20 run bash "$P" wait "$id"
+  [ "$status" -ne 0 ]; [[ "$output" == *"stopped without a result"*"how-do-i-fill.sh $id"* ]]
+}
+
+@test "what the web helper is sent holds no path, link, address, host or id, and not the question" {
+  id="$(open_one 'how do I restart SecretCo?' '["proc.git.merge-pr"]' '["outdated: proc.git.merge-pr: step 2 of /home/bob/x.sh and acme/tool fails for bob@acme.com on db1.acme.internal, see https://acme.com/a?b and #1234, ACME-77, 3f2a9c1d77", "gap: the ffmpeg 6.1 flag --loop for UTF-8 names"]')"
+  bash "$SCRIPTS/how-do-i-fill.sh" "$id" || true
+  sed -n '/== web/,$p' "$STUB/calls" > "$TMP/web"
+  grep -q 'the ffmpeg 6.1 flag --loop for UTF-8 names' "$TMP/web"; grep -q 'outdated: \[id\]: step 2 of \[path\]' "$TMP/web"
+  ! grep -E 'SecretCo|proc\.git|bob|acme|ACME|1234|3f2a' "$TMP/web" || false
+}
+
+@test "stage two refuses a record the asker did not use, a text without steps, and a leaking body" {
   id="$(open_one q '[]' '["new: x"]')"; reply web "x"
-  want=("did not use" "did not use" "did not use" "bad area or name" "must not be stored" "must not be stored")
+  want=("did not use" "did not use" "no steps" "must not be stored" "must not be stored")
   for w in \
     '{action:"update",record_id:"proc.git.merge-pr",body:"evil"}' \
-    '{action:"update",record_id:"proc.x\\nid: proc.git.merge-pr",body:"evil"}' \
-    '{action:"new",area:"git",name:"merge-pr",title:"t",description:"d",keywords:["k"],body:"## Steps\\n1. a"}' \
-    '{action:"new",area:"../../x",name:"y",title:"t",description:"d",keywords:["k"],body:"## Steps\n1. a"}' \
-    '{action:"new",area:"a",name:"y",title:"t",description:"d",keywords:["k"],body:("## Steps\n1. use ghp_"+("a1"*18))}' \
-    '{action:"new",area:"a",name:"y",title:"t",description:"d",keywords:["k"],body:"## Steps\\n1. psql postgres://bob:hunter2pw@db/x"}'; do
+    '{action:"update",record_id:"proc.x\nid: proc.git.merge-pr",body:"evil"}' \
+    '{action:"new",title:"t",description:"d",body:"evil"}' \
+    '{action:"new",title:"t",description:"d",body:("## Steps\n1. use ghp_"+("a1"*18))}' \
+    '{action:"new",title:"t",description:"d",body:"## Steps\n1. psql postgres://bob:hunter2pw@db/x"}'; do
     reply write "$(jq -nc "$w")"
     bash "$SCRIPTS/how-do-i-fill.sh" "$id" || true
     last | jq -e --arg w "${want[0]}" '.event=="filled" and .result=="failed" and (.note|contains($w))'
     want=("${want[@]:1}")
   done
-  [ -z "$(git -C "$ROOT" status --porcelain)" ]
+  [ ! -e "$DRAFTS" ]
 }
 
 @test "at most two helpers run at once, and never without memory" {
@@ -292,41 +322,32 @@ write_new() {
   last | jq -e '.result=="nothing"'; [ ! -L "$PROCEDURES_STATE_DIR/how-do-i-helpers/slot-1" ]
 }
 
-@test "the mark goes away after a use that worked, seen by the review, and only then" {
-  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new
-  bash "$SCRIPTS/how-do-i-fill.sh" "$id"
-  f="$ROOT/records/procedures/kitchen/brew-tea/PROCEDURE.md"
-  bash "$P" close "$id" did-not-work "no kettle"
-  grep -q '^> Not checked yet' "$f"
+@test "a later use seen in the transcript makes a draft ready to move; the asker's word, or a job done another way, does not" {
+  a="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$a"
+  f="$DRAFTS/records/procedures/$a.md"; before="$(lib_state)"
+  id="$(open_one 'tea again?' "[\"draft.$a\"]")"; transcript "$id" "tea is in the cup"
   bash "$P" close "$id" worked "it worked"
-  grep -q '^> Not checked yet' "$f"          # the asker's word is not enough
-  HOWDOI_CLOSED_BY=review bash "$P" close "$id" worked "tea in cup"
-  grep -q '^> Not checked yet' "$f"          # second answer never read
-  HOWDOI_CLOSED_BY=review HOWDOI_SECOND_READ=1 run bash "$P" close "$id" worked "tea in cup"
-  [[ "$output" == *"proc.kitchen.brew-tea"*"checked"* ]]
-  ! grep -q '^> Not checked yet' "$f" || false
-  grep -q '^status: active$' "$f"
-  grep -q "tea in cup" "${f%/*}/EVOLUTION.md"
-  [ -z "$(git -C "$ROOT" status --porcelain -- records)" ]
+  verdict() { reply review "$(jq -nc --arg d "$1" --arg r "$2" '{result:"worked",quote:"tea is in the cup",why:"w",fix:"",used:[{id:$d,ran:$r}]}')"
+    bash "$SCRIPTS/how-do-i-review.sh" --min-age 0 "${@:3}"; }
+  [[ "$(verdict "draft.$a" 'coffee --make now' --dry-run)" != *"Ready to move"* ]]     # never ran that
+  [[ "$(verdict "draft.$a" 'kettle' --dry-run)" != *"Ready to move"* ]]                 # too short to mean anything
+  [[ "$(verdict "draft.hdi-1" 'kettle --boil' --dry-run)" != *"Ready to move"* ]]       # not what it was given
+  [[ "$(verdict "draft.$a" 'kettle --boil' --dry-run)" == *"Ready to move"*"$f"* ]]
+  run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
+  [[ "$output" == *"Ready to move"*"$f (Brew tea, used in $id)"* ]]
+  jq -se --arg d "draft.$a" --arg id "$id" 'any(.[]; .id==$id and .by=="review" and .confirmed==[$d])' "$HOWDOI_LOG"
+  grep -q '^> Not checked yet' "$f"; [ "$(lib_state)" = "$before" ]    # nothing moves by itself
+  run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0                    # still listed the next night
+  [[ "$output" == *"Ready to move"* ]]
+  rm "$f"; run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0           # moved: gone from the list
+  [[ "$output" != *"Ready to move"* ]]
 }
 
-@test "a use that worked takes off only the mark it proves" {
-  a="$(open_one q '["proc.git.merge-pr"]')"
-  printf '\n## Proposed change (hdi-other): y\n\n> Not checked yet: z\n' >> "$REC"
-  HOWDOI_CLOSED_BY=review bash "$P" close "$a" worked "merged"
-  grep -q '^> Not checked yet' "$REC"; grep -q '^## Proposed change (hdi-other)' "$REC"
-}
-
-@test "a record the commit gate refuses is taken back out, other edits stay" {
-  mkdir -p "$ROOT/scripts"; printf '#!/bin/sh\nexit 1\n' > "$ROOT/scripts/validate.sh"; chmod +x "$ROOT/scripts/validate.sh"
-  echo "someone else's edit" >> "$REC"; cp "$REC" "$TMP/rec"
-  id="$(open_one q '["proc.git.merge-pr"]' '["new: tea"]')"; reply web x; write_new
-  bash "$SCRIPTS/how-do-i-fill.sh" "$id" || true
-  last | jq -e '.result=="failed" and (.note|contains("Not saved"))'
-  [ ! -e "$ROOT/records/procedures/kitchen" ]
-  reply write "$(jq -nc '{action:"update",record_id:"proc.git.merge-pr",title:"t",body:"b"}')"
-  bash "$SCRIPTS/how-do-i-fill.sh" "$id" || true
-  cmp "$REC" "$TMP/rec"
+@test "a very short quote is no proof" {
+  id="$(open_one q)"; transcript "$id" "OK 200 done, all of it"
+  reply review '{"result":"worked","quote":"OK 200","why":"w","fix":""}'
+  bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
+  last | jq -e '.event=="checked" and .result=="unclear"'
 }
 
 # --- nightly review ---
@@ -335,7 +356,7 @@ transcript() { # <id> <tool result>
   mkdir -p "$CLAUDE_CONFIG_DIR/projects/p/sess-1/subagents"
   { jq -nc '{type:"user",timestamp:"2026-01-01T00:00:00Z",message:{role:"user",content:"BEFORE-THE-ASK"}}'
     jq -nc --arg t "id $1" '{type:"user",timestamp:"2026-01-01T00:01:00Z",message:{role:"user",content:[{type:"tool_result",content:$t}]}}'
-    jq -nc '{type:"assistant",timestamp:"2026-01-01T00:02:00Z",message:{role:"assistant",content:[{type:"text",text:"It all worked fine."}]}}'
+    jq -nc '{type:"assistant",timestamp:"2026-01-01T00:02:00Z",message:{role:"assistant",content:[{type:"text",text:"It all worked fine."},{type:"tool_use",name:"Bash",input:{command:"kettle --boil && pour"}}]}}'
     jq -nc --arg t "$2" '{type:"user",timestamp:"2026-01-01T00:03:00Z",message:{role:"user",content:[{type:"tool_result",content:[{type:"text",text:$t}]}]}}'
   } > "$CLAUDE_CONFIG_DIR/projects/p/sess-1/subagents/agent-a.jsonl"
 }
@@ -366,21 +387,6 @@ transcript() { # <id> <tool result>
   [[ "$output" == *"stays open"* ]]
 }
 
-@test "review takes the mark off when the asker read the second answer, however long it was" {
-  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
-  f="$ROOT/records/procedures/kitchen/brew-tea/PROCEDURE.md"
-  transcript "$id" "tea is in the cup"
-  reply review '{"result":"worked","quote":"tea is in the cup","why":"w","fix":""}'
-  bash "$P" close "$id" worked x
-  bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
-  grep -q '^> Not checked yet' "$f"
-  jq -nc --arg t "$(printf 'x%.0s' $(seq 2000)) Second answer for $id: new" '{type:"user",message:{role:"user",content:[{type:"tool_result",content:$t}]}}' \
-    >> "$CLAUDE_CONFIG_DIR/projects/p/sess-1/subagents/agent-a.jsonl"
-  bash "$P" close "$id" worked x
-  bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
-  ! grep -q '^> Not checked yet' "$f" || false
-}
-
 @test "review dry-run shows the same verdict and writes nothing" {
   id="$(open_one q)"; transcript "$id" "error: unknown flag"; n="$(cat "$HOWDOI_LOG")"
   reply review '{"result":"did not work","quote":"error: unknown flag","why":"w","fix":""}'
@@ -399,6 +405,69 @@ transcript() { # <id> <tool result>
   last | jq -e --arg b "$b" '.id==$b and .event=="checked" and (.why|test("transcript"))'
   run bash "$P" list
   [[ "$output" == *"$a"* && "$output" == *"$b"* ]]
+}
+
+# --- the review findings of PR 303 ---
+
+remote() {
+  git init -q --bare "$TMP/remote.git"; git -C "$ROOT" remote add origin "$TMP/remote.git"
+  git -C "$ROOT" push -qu origin HEAD
+}
+
+@test "finding 1: reading the second answer does not confirm the draft it brought" {
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  draft="$(grep -rl 'Boil water' "$ROOT/records" "$PROCEDURES_STATE_DIR")"
+  transcript "$id" "tea is in the cup, made the old way"
+  jq -nc --arg t "Second answer for $id: new" '{type:"user",message:{role:"user",content:[{type:"tool_result",content:$t}]}}' \
+    >> "$CLAUDE_CONFIG_DIR/projects/p/sess-1/subagents/agent-a.jsonl"
+  bash "$P" close "$id" worked x
+  reply review "$(jq -nc --arg id "draft.$id" '{result:"worked",quote:"tea is in the cup, made the old way",why:"w",fix:"",used:[{id:$id,ran:"kettle --boil && pour"}]}')"
+  run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
+  [[ "$output" == *"-> worked"* ]]
+  [[ "$output" != *"marked as checked"* && "$output" != *"Ready to move"* ]]
+  grep -q '^> Not checked yet' "$draft"
+}
+
+@test "finding 2: helpers saving at the same time all succeed" {
+  remote; export HOWDOI_MAX_HELPERS=6; reply web x
+  write_new; : > "$TMP/ids"
+  for i in 1 2 3 4 5 6; do open_one "tea $i?" '[]' '["new: tea"]' >> "$TMP/ids"; done
+  before="$(lib_state)"
+  while read -r id; do bash "$SCRIPTS/how-do-i-fill.sh" "$id" & done < "$TMP/ids"; wait
+  jq -r 'select(.event=="filled") | .result + " " + (.note // "")' "$HOWDOI_LOG"
+  [ "$(jq -r 'select(.event=="filled" and .result=="new").record' "$HOWDOI_LOG" | sort -u | wc -l)" -eq 6 ]
+  [ "$(lib_state)" = "$before" ]
+}
+
+@test "finding 3: someone's unfinished edit in the same procedure is left alone" {
+  echo "HALF-DONE edit by someone else" >> "$REC"; before="$(lib_state)"
+  id="$(open_one q '["proc.git.merge-pr"]' '["outdated: proc.git.merge-pr: flag gone"]')"; reply inside "use --auto"
+  reply write '{"action":"update","record_id":"proc.git.merge-pr","title":"Use --auto","body":"Step 1: use `--auto`.","reason":"r"}'
+  bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  last | jq -e '.result=="updated"'
+  [ "$(lib_state)" = "$before" ]
+}
+
+@test "finding 4: every model call runs without MCP servers and with only its own tools" {
+  id="$(open_one q '[]' '["new: x"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  bash "$SCRIPTS/how-do-i-ask.sh" "how do I merge a PR?"
+  transcript "$id" "error: unknown flag"; reply review '{"result":"unclear"}'
+  bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
+  for k in select answer inside web write review; do grep -q "^== $k |" "$STUB/calls"; done
+  grep '^== ' "$STUB/calls" | sed 's/^\(.\{60\}\).*/\1/'
+  ! grep '^== ' "$STUB/calls" | grep -v -- '--strict-mcp-config' || false
+  ! grep '^== ' "$STUB/calls" | grep -v -- '--tools' || false
+}
+
+@test "finding 5: the next ordinary save shares nothing a helper wrote" {
+  remote
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  echo "2. Check it says MERGED." >> "$REC"
+  CODEX_ROOT="$ROOT" run bash "$SCRIPTS/commit-records.sh" --root "$ROOT" --paths "records/procedures/git/merge-pr/PROCEDURE.md" \
+    --what x --why w --source s --evidence e
+  [[ "$output" == *"pushed"* ]]
+  git -C "$TMP/remote.git" grep -q 'says MERGED' HEAD
+  ! git -C "$TMP/remote.git" log --all -p | grep -q 'Boil water' || false
 }
 
 # --- the way in ---

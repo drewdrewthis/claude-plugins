@@ -17,7 +17,7 @@ bash "${CLAUDE_SKILL_DIR}/../../scripts/how-do-i-ask.sh" 'how do I merge a PR?'
 
 The question: $ARGUMENTS
 
-**2. Follow the steps it gives.** Each names its record. A step marked "not checked yet" has never been tried: test it before you rely on it.
+**2. Follow the steps it gives.** Each names its record. A step marked "not checked yet" was written by helpers, partly from the web: read it first, and check that it's safe and fits before you run it. Never try one out on production or anything shared.
 
 **3. If something is missing,** helpers are already looking. Run the `wait` command it prints in the background and carry on. The second answer comes to you later.
 

@@ -151,6 +151,8 @@ STORES_LIB="$SCRIPT_DIR/lib/stores.sh"
 [ -f "$STORES_LIB" ] || die "lib/stores.sh not found at $STORES_LIB (expected sibling of build-record-index.sh)"
 # shellcheck source=lib/stores.sh
 source "$STORES_LIB"
+# shellcheck source=lib/headless.sh
+source "$SCRIPT_DIR/lib/headless.sh" || die "lib/headless.sh not found"
 
 usage() {
     cat <<'EOF'
@@ -413,14 +415,10 @@ run_claude_call() {
     # --system-prompt-file); the ~49k -> ~6k figure applies to stage 2.
     # Both stages here are pure text-in/text-out, so
     # neither needs tools. MAX_THINKING_TOKENS=0 is exported at top of file.
-    # disableAllHooks: the person's own hooks have no business in a lookup, and
-    # their text leaks into answers. Hooks set by the organisation still run.
     # --no-session-persistence: no stage resumes anything, so keep no transcript.
-    # HOWDOI_CLAUDE_BIN may be multi-word (e.g. "orwrap claude" for an
-    # OpenRouter gateway), so split it into words before exec.
-    local claude_cmd
-    read -r -a claude_cmd <<<"$CLAUDE_BIN"
-    { time "${claude_cmd[@]}" -p --output-format json --model "$model" --tools "" --exclude-dynamic-system-prompt-sections --no-session-persistence --settings '{"disableAllHooks":true}' "$@" <<<"$prompt" >"$out_file" 2>"$out_file.stderr"; } 2>"$time_file"
+    # The other flags, the time limit and the splitting of a multi-word
+    # HOWDOI_CLAUDE_BIN (e.g. "orwrap claude") are lib/headless.sh's.
+    { time HOWDOI_CLAUDE_BIN="$CLAUDE_BIN" headless_call "$model" "" --exclude-dynamic-system-prompt-sections "$@" <<<"$prompt" >"$out_file" 2>"$out_file.stderr"; } 2>"$time_file"
     CALL_STATUS=$?
     CALL_SECONDS="$(cat "$time_file" 2>/dev/null || true)"
     [ -n "$CALL_SECONDS" ] || CALL_SECONDS="0.000"

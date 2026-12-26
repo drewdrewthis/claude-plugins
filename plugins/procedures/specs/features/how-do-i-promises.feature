@@ -4,8 +4,8 @@
 
 Feature: One plain question, the steps, and what is missing
   Every question is an open promise in an append-only log. What the library
-  lacks is looked for later and saved as "Not checked yet" until a use of it
-  is proven.
+  lacks is looked for later and kept as a draft marked "Not checked yet",
+  outside the library, until somebody moves it in.
 
   # proves: "ask prints the answer, says nothing is missing, and gives the id and the close command"
   @integration
@@ -20,17 +20,37 @@ Feature: One plain question, the steps, and what is missing
     Then it is told so at once, and at most two helpers at a time look for it
     And a helper cannot ask the library again
 
-  # proves: "stage two saves a new procedure as a draft marked not checked yet, and commits it", "stage two never rewrites an existing procedure: it adds a proposed change", "the web helper gets no files and the file helper gets no web"
+  # proves: "stage two saves a new procedure as one private draft marked not checked yet, library untouched", "stage two never touches an existing procedure: the change is a separate file naming it", "finding 2: helpers saving at the same time all succeed", "finding 3: someone's unfinished edit in the same procedure is left alone", "finding 5: the next ordinary save shares nothing a helper wrote"
   @integration
-  Scenario: The second answer is saved
+  Scenario: The second answer is a draft outside the library
     When the helpers find it
-    Then a new procedure is a marked draft, and an existing one gets a marked proposed change
+    Then it is one marked file in the drafts folder, and no library file or commit changes
+    And a change to an existing procedure is a separate file that names it
 
-  # proves: "a failed lookup is still logged", "stage two refuses a record the asker did not use, a bad name, and a leaking body"
+  # proves: "the next asker gets a helper's draft, marked by the script; other lookups never see it", "a proposed change is shown marked with its procedure, counts as used, and is not asked for again"
+  @integration
+  Scenario: The next asker sees drafts, always marked
+    When somebody asks a question a draft or a proposed change is about
+    Then it is shown with "not checked yet", and other lookups do not see it
+
+  # proves: "finding 4: every model call runs without MCP servers and with only its own tools", "the web helper gets no files and the file helper gets no web", "what the web helper is sent holds no path, link, address, host or id, and not the question"
+  @integration
+  Scenario: Each model call gets only what it needs
+    When the loop calls a model
+    Then it has no MCP servers and only the tools named for that call
+    And the web helper is sent neither our files nor our paths, links or ids
+
+  # proves: "a failed lookup is still logged", "stage two refuses a record the asker did not use, a text without steps, and a leaking body"
   @integration
   Scenario: Failures are said, not hidden
     When the lookup fails or the writer's reply is unsafe
-    Then the log says so and no record is written
+    Then the log says so and no draft is written
+
+  # proves: "a helper that is killed does not leave the asker waiting"
+  @integration
+  Scenario: A helper dies
+    When a helper is killed
+    Then the asker's wait ends soon and says how to start it again
 
   # proves: "20 agents opening at once lose nothing and mix no lines", "list shows open ones with age, and survives a broken and an unterminated line", "secrets never reach the log, and a long question is cut"
   @integration
@@ -38,8 +58,14 @@ Feature: One plain question, the steps, and what is missing
     When 20 agents write at once
     Then every line is whole, and no obvious secret is in it
 
-  # proves: "review closes from the transcript, overrules a false worked, and lists what to fix", "review does not take the agent's word, an invented quote, or a missing transcript", "the mark goes away after a use that worked, seen by the review, and only then"
+  # proves: "review closes from the transcript, overrules a false worked, and lists what to fix", "review does not take the agent's word, an invented quote, or a missing transcript", "a very short quote is no proof"
   @integration
   Scenario: The review trusts the transcript, not the agent
     When an agent closed with "worked" and no tool result shows it
-    Then the promise is open again and the mark stays
+    Then the promise is open again
+
+  # proves: "a later use seen in the transcript makes a draft ready to move; the asker's word, or a job done another way, does not", "finding 1: reading the second answer does not confirm the draft it brought"
+  @integration
+  Scenario: A draft is ready to move
+    When a later asker was given the draft and the transcript shows its steps running and the outcome
+    Then the review lists it as ready to move into the library, and moves nothing
