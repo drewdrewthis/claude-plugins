@@ -36,7 +36,7 @@ All gates clean → tag `in-ai-review`, proceed to Step 4.
 
 **No UI ≠ no proof.** There is no test-based exemption. Proof is always from a USER perspective: for a non-UI deliverable, drive the artifact the way its user would and screenshot the USE, not a test run.
 
-**A proof ask is a body edit, not a push.** When the owner or a reviewer asks for proof ("does it work", "show me", "evidence") on a PR, answer by attaching the command output / query result / screenshot to the PR body or a comment — never by writing and pushing a new test. A push for proof restarts CI and stales the review marker; write a test only when the ask says "test" or the AC set already requires one.
+**A proof ask is a body edit, not a push.** When the owner or a reviewer asks for proof ("does it work", "show me", "evidence") on your own PR, answer by attaching the command output / query result / screenshot to the PR body or a comment — never by writing and pushing a new test. A push for proof restarts CI and stales the review marker; write a test only when the ask says "test" or the AC set already requires one.
 
 - **SDK** — run a real snippet in a terminal against the running app or production; screenshot input + output.
 - **MCP server** — invoke the tool from a real MCP client; screenshot the call + result.

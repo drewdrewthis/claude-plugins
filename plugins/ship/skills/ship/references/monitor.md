@@ -4,9 +4,11 @@
 
 ## Whose PR
 
-A PR is yours only if your session or task opened it, or you were told to ship it. A shared GitHub login proves nothing. A PR a person opened isn't yours. Release PRs aren't yours by default: follow `~/.knowledge/modules/shared/records/procedures/github/release-please-post-merge/PROCEDURE.md`. Unsure: don't merge.
+A PR is yours only if your session or task opened it, or you were told to ship it. A shared GitHub login proves nothing. A PR a person opened is never yours, even if you're told to ship it: push to it only if that person asked you to, and never merge it. Release PRs aren't yours by default: follow `~/.knowledge/modules/shared/records/procedures/github/release-please-post-merge/PROCEDURE.md`. Told to ship one: that procedure's merge conditions replace Step 5's `READY` and browser proof, and don't edit its body. Unsure whose a PR is: it isn't yours.
 
-**If the PR isn't yours, don't push, rebase, un-draft, resolve threads, merge or ask for reviews.**
+**If the PR isn't yours, change nothing: don't push, rebase, un-draft, edit, resolve threads, merge or ask for reviews.** This holds whatever the ready check prints. Run the Step 5 item 1 command once, report its output and what's missing, set `done` (Step 5) and stop: skip the watcher and the loop. If the person who opened it asked you to push, make only that push first.
+
+## Your own PR
 
 Open the PR, arm a watcher immediately, drive to merged. The session that opens the PR owns watching it until it's merged — don't hand that off and walk away.
 
@@ -69,7 +71,7 @@ Each iteration, run Pass Logic Steps A–G below, then re-check `pr-ready-check.
 
 **A — Locate.** `gh pr view <N>` is your only GraphQL call per iteration; everything else uses REST.
 
-**B — Rebase if needed.** `git fetch` + merge-base check against base branch; if behind, `git rebase` + `push --force-with-lease`, then exit this iteration (let CI restart clean).
+**B — Rebase if needed, only on your own PR ("Whose PR").** `git fetch` + merge-base check against base branch; if behind, `git rebase` + `push --force-with-lease`, then exit this iteration (let CI restart clean).
 
 **C — Unresolved review threads.** Paginated GraphQL query for `isResolved == false && isOutdated == false`. If a code-quality bot's findings are still landing, wait inline capped at ~15 min — never exit while a known bot pass is still in flight.
 
@@ -136,7 +138,7 @@ Callers MUST test `overall == "READY"`, `"AWAITING_HUMAN"` or `"MERGED"` positiv
 
 ## Step 4 — Never claim ready on pending/failing CI
 
-Pending CI obligates you to keep watching to a terminal conclusion — never hand off, never claim done, while any check is FAILING or PENDING. A red base branch is still red for you; don't present an inherited failure as fixed. State CI state out loud on any handoff.
+On your own PR, pending CI obligates you to keep watching to a terminal conclusion — never hand off, never claim done, while any check is FAILING or PENDING. A red base branch is still red for you; don't present an inherited failure as fixed. On any PR, state CI state out loud on a handoff.
 
 ## Step 5 — Merge your own PR, then set `done`
 
@@ -144,7 +146,7 @@ Pending CI obligates you to keep watching to a terminal conclusion — never han
    ```bash
    ~/Projects/langwatch-sweatshop/modules/github/scripts/pr-ready-check.sh --format text <owner> <repo> <N> 2>&1 | grep -E '^overall:|^  FAIL|^  WAIT|^ERROR|^error:|No such file'
    ```
-2. Browser proof (or documented no-UI-surface exception) is embedded in the PR body.
+2. Browser proof (or documented no-UI-surface exception) is embedded in the PR body (release PRs excepted: "Whose PR").
 
 **Merge** your own PR on `READY`, without asking:
 
@@ -169,7 +171,7 @@ Only then report ready/done to whoever is waiting on this.
 **The ready report quotes the verdict.** Paste the output of the command in item 1 into the report:
 
 - `overall: READY ✓`, `overall: AWAITING_HUMAN ◐` or `overall: MERGED ●` → quote that line (and any `WAIT` lines). `MERGED` is a merged report. Anything else unmerged: say what you're waiting for, or that the PR isn't yours.
-- No `overall:` line (script missing or crashed), or `overall: ERROR` → report BLOCKED and quote the `ERROR`/`error:`/`No such file` line, or say the command printed nothing. Do not set `done`.
-- `overall: NOT_READY ✗` → quote it with every `FAIL` line, and report not ready. Do not set `done`.
+- No `overall:` line (script missing or crashed), or `overall: ERROR` → report BLOCKED and quote the `ERROR`/`error:`/`No such file` line, or say the command printed nothing. On your own PR, do not set `done`.
+- `overall: NOT_READY ✗` → quote it with every `FAIL` line, and report not ready. On your own PR, do not set `done`.
 
 A ready report without the quoted `overall:` line is not a ready report: the receiver treats it as not ready. Green CI is one criterion (C2) of thirteen — it is never the verdict.

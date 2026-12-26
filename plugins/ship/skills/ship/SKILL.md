@@ -34,7 +34,7 @@ Write/update `/tmp/claude-ship-flow-$CLAUDE_SESSION_ID` at every phase transitio
 echo '{"pr": <N or null>, "phase": "implement|review|browser-qa|monitor|done"}' > "/tmp/claude-ship-flow-$CLAUDE_SESSION_ID"
 ```
 
-Set `"phase": "done"` **only** as `${CLAUDE_PLUGIN_ROOT}/skills/ship/references/monitor.md` Step 5 allows, with browser proof (or documented no-UI-surface exception) embedded in the PR body.
+Set `"phase": "done"` **only** as `${CLAUDE_PLUGIN_ROOT}/skills/ship/references/monitor.md` Step 5 allows. On your own PR (release PRs excepted) that also needs browser proof (or documented no-UI-surface exception) embedded in the PR body.
 
 ## Resuming mid-flow
 
@@ -42,6 +42,7 @@ At the start of every turn, before anything else: `cat /tmp/claude-ship-flow-$CL
 
 ## Non-negotiables (apply in every mode)
 
+- **Existing PR: check whose it is before you change anything** — "Whose PR" in `${CLAUDE_PLUGIN_ROOT}/skills/ship/references/monitor.md`.
 - **Delegate every Edit/Write.** The lead/orchestrating identity directs; specialists implement. Pick the right specialist — see `${CLAUDE_PLUGIN_ROOT}/skills/ship/references/implement.md`.
 - **No use-proof = not done.** Screenshots of the change being USED — browser for UI; real SDK/API/MCP/CLI invocation for everything else — against the running app or production. Tests are never the proof.
 - **Evidence over assertion.** "Done" means a verification you ran this turn — a screenshot, a passing CI run, a command output — never a self-report.

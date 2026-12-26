@@ -17,7 +17,7 @@ You're starting a fresh worker/session to work an issue. Default LOCAL (this mac
    - Worktree dir: `.worktrees/issue<N>-<slug>`
    - tmux session name: slot-token `<slot>-<repo>_issue<N>` where slot ∈ {bug, feat, drive, devtool} — one item per slot, check occupancy first. Underscores for governor names, hyphens for sisters/helpers, no colons.
 
-3. **Authorship gate** (HARD STOP before any push): if a PR already exists for this issue and its author isn't the fleet/owner identity, stop — do not push over someone else's PR.
+3. **Authorship gate** (HARD STOP before any push): if a PR already exists for this issue and it isn't yours ("Whose PR" in `${CLAUDE_PLUGIN_ROOT}/skills/ship/references/monitor.md`), stop — do not push over someone else's PR.
 
 4. **Create the worktree.**
    ```bash
