@@ -38,7 +38,9 @@ No Agent tool here → you are too deep to start one: return the two fields to w
 
 ## 3. Use what comes back
 
-- **SOLVED** → it was proven on a copy: apply its "What works" where you work, run its proof command there yourself, then carry on.
+- **SOLVED** → it was proven on a copy: apply its "What works" where you work, run its proof command there yourself, then carry on. Proof fails there → report it, with the exact error, to the person or agent you report to.
 - **SWARM NEEDED** (it had no Agent tool) → do steps 3 to 5 of its procedure yourself with the list it returned.
-- **NOT SOLVED** → give the person or agent you report to the list as it is. Do not start a second /help-me for the same goal.
-- **Needs a person** → ask them now, naming the one thing they must do.
+- **NOT SOLVED** → give the person or agent you report to the list as it is.
+- **Needs a person** → ask them now, naming the one thing they must do. Once they confirm it works, save its "What works" as our procedure with `/procedures:update-records`.
+
+One /help-me per goal, whatever comes back.
