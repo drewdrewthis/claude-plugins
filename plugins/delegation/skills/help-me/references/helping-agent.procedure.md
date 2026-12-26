@@ -32,6 +32,6 @@ You got a goal and what was tried. If a theory or a suggested direction slipped 
 ## Return
 
 First line: `SOLVED`, `NOT SOLVED`, `SWARM NEEDED` or `NEEDS A PERSON: <who must do what>`. Use `NEEDS A PERSON` when no way is fully proven and a person could unblock one or finish the check; say what already works. Use `NOT SOLVED` only when no person's step would help. Then:
-- **What works** (if solved): the exact commands, or the full diff when files change, written so the caller can apply it to the real place; and the proof command with its real output.
+- **What works** (if solved, or as far as it was proven for `NEEDS A PERSON`): the exact commands, or the full diff when files change, written so the caller can apply it to the real place; and the proof command with its real output.
 - **Ways:** table of # | way | mark | result or exact error. Every way on the list, with the ones not run marked `not run`.
 - **Saved as:** the record path, or why not.
