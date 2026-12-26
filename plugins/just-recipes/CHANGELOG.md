@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/drewdrewthis/claude-plugins/compare/just-recipes-v0.5.0...just-recipes-v0.5.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **just-recipes:** stay quiet when no recipe matches ([#296](https://github.com/drewdrewthis/claude-plugins/issues/296)) ([37e4d0a](https://github.com/drewdrewthis/claude-plugins/commit/37e4d0a426ec4016a8e7b4e9bfa87f66c6b7c743))
+
 ## [0.5.0](https://github.com/drewdrewthis/claude-plugins/compare/just-recipes-v0.4.1...just-recipes-v0.5.0) (2026-10-22)
 
 
