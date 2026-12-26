@@ -39,31 +39,41 @@ ID="${1:-}"
 PROMPTS="$SCRIPT_DIR/../skills/how-do-i/references"
 MODEL="${HOWDOI_FILL_MODEL:-sonnet}"
 P="$(bash "$SCRIPT_DIR/promises.sh" show "$ID")" || { echo "how-do-i-fill: no such id: $ID" >&2; exit 2; }
-# Somebody may have used that draft already, so it is not written over.
-if DRAFT="$(hd_file "draft.$ID")"; then echo "how-do-i-fill: $ID already has a draft: $DRAFT" >&2; exit 1; fi
 
 finish() { # <result> <note> [record] — log the outcome and stop
     jq -n --arg id "$ID" --arg r "$1" --arg n "$2" --arg rec "${3:-}" \
         '{event: "filled", id: $id, result: $r, note: $n} + (if $rec == "" then {} else {record: $rec} end)' \
-        | bash "$SCRIPT_DIR/promises.sh" add
+        | bash "$SCRIPT_DIR/promises.sh" add \
+        || { echo "how-do-i-fill: could not log the result of $ID. Run this again." >&2; exit 1; }
     echo "$ID $1: $2"
     [ "$1" != "failed" ]; exit
 }
 
 # --- room: a slot is a symlink to its holder's pid ---
+claim() { # <symlink> — ours, unless its holder still runs. Caller holds the lock.
+    [ -L "$1" ] && ! kill -0 "$(readlink "$1")" 2>/dev/null && rm -f "$1"
+    [ ! -L "$1" ] && ln -s "$$" "$1"
+}
 SLOT=""
 take_slot() {
-    local i s
+    local i
     for ((i = 1; i <= ${HOWDOI_MAX_HELPERS:-2}; i++)); do
-        s="$HD_JOBS/slot-$i"
-        [ -L "$s" ] && ! kill -0 "$(readlink "$s")" 2>/dev/null && rm -f "$s"
-        if [ ! -L "$s" ] && ln -s "$$" "$s"; then SLOT="$s"; return 0; fi
+        if claim "$HD_JOBS/slot-$i"; then SLOT="$HD_JOBS/slot-$i"; return 0; fi
     done
     return 1
 }
 mkdir -p "$HD_JOBS"
-ln -sfn "$$" "$HD_JOBS/$ID"   # promises.sh wait looks here to see it still runs
+# promises.sh wait looks here to see it still runs.
+mistakes_locked "$HD_JOBS/lock" claim "$HD_JOBS/$ID" || { echo "how-do-i-fill: a helper for $ID is already running" >&2; exit 1; }
 trap 'rm -f "$HD_JOBS/$ID"' EXIT
+# Somebody may have used that draft already, so it is not written over. One whose
+# result never reached the log only gets that line.
+if DRAFT="$(hd_file "draft.$ID")"; then
+    bash "$SCRIPT_DIR/promises.sh" show "$ID" | jq -e --arg d "draft.$ID" '.filled.record == $d' >/dev/null \
+        && { echo "how-do-i-fill: $ID already has a draft: $DRAFT" >&2; exit 1; }
+    case "$DRAFT" in "$HD_DIR"/changes/*) RESULT=updated ;; *) RESULT=new ;; esac
+    finish "$RESULT" "Saved as a draft earlier." "draft.$ID"
+fi
 # Waiting costs one sleeping shell; running costs a model client. So queue.
 QUEUED=0
 until
@@ -145,7 +155,7 @@ case "$ACTION" in
             || finish failed "the writer named a record the asker did not use: $(oneline record_id)"
         CHANGES="changes: $REC"$'\n'; DESCRIPTION="Proposed change to $REC: $TITLE"; TITLE="$DESCRIPTION" ;;
     new)
-        KIND=records/procedures; RESULT=new; NOTE="Saved as a draft: a new procedure."; CHANGES=""; DESCRIPTION="$(oneline description)"
+        KIND="$HD_NEW"; RESULT=new; NOTE="Saved as a draft: a new procedure."; CHANGES=""; DESCRIPTION="$(oneline description)"
         [[ "$BODY" == *"## Steps"* ]] || finish failed "the procedure has no steps" ;;
     *) finish failed "unknown action from the writer" ;;
 esac

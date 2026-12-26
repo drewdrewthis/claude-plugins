@@ -37,7 +37,7 @@ log_open() { # <records-json> <missing-json>
 # own: the usual one is shared with lookups that must not see drafts.
 SPEC="$(_stores_resolve_roots_spec)"
 INDEX=()
-[ ! -d "$HD_DIR/records" ] || { SPEC="$SPEC:$HD_DIR"; INDEX=(--index-dir "$HD_DIR/index"); }
+[ ! -d "$HD_DIR/$HD_NEW" ] || { SPEC="$SPEC:$HD_DIR"; INDEX=(--index-dir "$HD_DIR/index"); }
 
 if ! OUT="$(CODEX_STORE_ROOTS="$SPEC" bash "$SCRIPT_DIR/how-do-i.sh" --json --question "$QUESTION" ${INDEX[@]+"${INDEX[@]}"} \
         --answer-prompt "$SCRIPT_DIR/../skills/how-do-i/references/answer.prompt.md")"; then

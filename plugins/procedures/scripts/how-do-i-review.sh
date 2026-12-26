@@ -89,12 +89,23 @@ seen() {
         | squash | grep -F -- "$2" >/dev/null
 }
 
+FAILED=0
+save() { # <event> — false when it was not written: the promise changed since we read it, or the log failed
+    $DRY && return
+    bash "$PROMISES" add "$(jq -c .last <<<"$p")" <<<"$1"
+    case $? in
+        0) return ;;
+        3) printf '%s  skipped: it changed during the review\n' "$id" ;;
+        *) printf '%s  NOT SAVED: could not write the log\n' "$id"; FAILED=1 ;;
+    esac
+    return 1
+}
+
 record() { # <id> <result> <why> — a verdict that closes nothing
     local to="stays $NOW"
     [ "$NOW" != worked ] || to="said worked, no proof, open again"
-    printf '%s  %s: %s\n' "$1" "$to" "$3"
-    $DRY || jq -n --arg id "$1" --arg r "$2" --arg w "$3" \
-        '{event: "checked", id: $id, result: $r, why: $w, by: "review"}' | bash "$PROMISES" add
+    save "$(jq -n --arg id "$1" --arg r "$2" --arg w "$3" \
+        '{event: "checked", id: $id, result: $r, why: $w, by: "review"}')" && printf '%s  %s: %s\n' "$1" "$to" "$3"
 }
 
 COUNT=0
@@ -128,16 +139,17 @@ while IFS= read -r p; do
     CONFIRMED="[]"
     [ "$result" != worked ] || for d in $DRAFTS; do
         ran="$(jq -r --arg d "$d" '[.used[]? | objects | select(.id == $d).ran // "" | strings][0] // ""' <<<"$v" | squash | sed 's/^ //; s/ $//')"
-        seen "TOOL CALL" "$ran" || continue
+        # A short command counts when it is the whole call.
+        seen "TOOL CALL" "$ran" || grep -qxF -- "TOOL CALL: $ran" "$WORK/text" || continue
         CONFIRMED="$(jq -c --arg d "$d" '. + [$d]' <<<"$CONFIRMED")"
-        printf '%s\t%s\n' "$d" "$id" >> "$WORK/confirmed"
     done
+    save "$(jq -n --arg id "$id" --arg r "$result" --arg p "$quote" --argjson c "$CONFIRMED" \
+        '{event: "close", id: $id, result: $r, proof: $p, by: "review", confirmed: $c}')" || continue
+    jq -r --arg id "$id" '.[] | "\(.)\t\($id)"' <<<"$CONFIRMED" >> "$WORK/confirmed"
     printf '%s  %s -> %s: "%s"\n' "$id" "$NOW" "$result" "$quote"
     [ "$result" = worked ] || jq -r --arg fix "${fix:-$why}" '.id as $id
         | ((.open.records // []) | if length == 0 then ["(no record used)"] else . end)
         | "- \(join(", ")): \($fix) (\($id))"' <<<"$p" >> "$WORK/fix"
-    $DRY || jq -n --arg id "$id" --arg r "$result" --arg p "$quote" --argjson c "$CONFIRMED" \
-        '{event: "close", id: $id, result: $r, proof: $p, by: "review", confirmed: $c}' | bash "$PROMISES" add
 done < <(bash "$PROMISES" state | jq -c --argjson n "$LIMIT" --argjson age "$MIN_AGE" '
     map(select((now - (.open.time | fromdateiso8601)) >= $age * 60)
         | select(.last.by != "review"))
@@ -155,3 +167,4 @@ section "Ready to move into the library (/update-records procedure, or /evolve-p
 section "To fix (/evolve-procedure):" "$WORK/fix"
 section "Still missing (/update-records procedure, or how-do-i-fill.sh <id>):" "$WORK/write"
 printf '\n%s reviewed%s.\n' "$COUNT" "$($DRY && echo ', dry run, nothing written')"
+exit "$FAILED"

@@ -11,7 +11,8 @@
 #
 # Internal (the other how-do-i-*.sh scripts):
 #   promises.sh open <question> <records-json> <missing-json>   prints the new id
-#   promises.sh add                           one event object on stdin
+#   promises.sh add [<last>]                  one event object on stdin; with <last>, only
+#                                             while that is still the promise's last (else 3)
 #   promises.sh show <id>                     {id, open, close, filled, checked, last}
 #   promises.sh scrub                         stdin with secrets removed
 #
@@ -65,12 +66,13 @@ SCRUB='def scrub:
 
 # --- write ---
 
-_append_line() { # <line> — caller holds the lock
+_append_line() { # <line> [<last>] — caller holds the lock
+    [ -z "${2:-}" ] || [ "$(cmd_show "$(jq -r .id <<<"$1")" | jq -c .last)" = "$2" ] || return 3
     [ ! -s "$LOG" ] || [ -z "$(tail -c 1 "$LOG")" ] || printf '\n' >> "$LOG" || return 1
     printf '%s\n' "$1" >> "$LOG" && chmod 600 "$LOG"
 }
 
-add_event() { # event object on stdin
+add_event() { # [<last>], event object on stdin
     local line
     line="$(jq -c --arg time "$(now)" --argjson max "$MAX_CHARS" "$SCRUB"'
         def short: if length > $max then .[:$max] + "..." else . end;
@@ -78,7 +80,7 @@ add_event() { # event object on stdin
         | walk(if type == "string" then scrub | short else . end)')" || return 1
     [ -n "$line" ] || return 1
     mkdir -p "$(dirname "$LOG")" || return 1
-    mistakes_locked "$LOG.lock" _append_line "$line"
+    mistakes_locked "$LOG.lock" _append_line "$line" "${1:-}"
 }
 
 cmd_open() { # <question> <records-json> <missing-json>
@@ -153,7 +155,8 @@ cmd_wait() { # <id>
         alive=true; kill -0 "$(readlink "$HD_JOBS/$id" 2>/dev/null)" 2>/dev/null || alive=false
         p="$(cmd_show "$id")" || die "no such id: $id"
         f="$(jq -c '.filled // empty' <<<"$p")"
-        [ -z "$f" ] || break
+        # While a helper runs, a result in the log is from an earlier try.
+        [ -z "$f" ] || $alive || break
         # A helper needs a moment to start; after that, not running means stopped.
         $alive || [ "$waited" -lt "${HOWDOI_START_SECS:-30}" ] \
             || die "the helper for $id stopped without a result. Start it again: bash $SCRIPT_DIR/how-do-i-fill.sh $id"
@@ -181,7 +184,7 @@ case "$cmd" in
     wait)    [ "$#" -eq 1 ] || die "wait needs one id" 2; cmd_wait "$1" ;;
     show)    [ "$#" -eq 1 ] || die "show needs one id" 2; cmd_show "$1" ;;
     open)    [ "$#" -eq 3 ] || die "open needs question, records, missing" 2; cmd_open "$@" ;;
-    add)     add_event ;;
+    add)     add_event "$@" ;;
     state)   state ;;
     scrub)   cmd_scrub ;;
     -h|--help) usage ;;

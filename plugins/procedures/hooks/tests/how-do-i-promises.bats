@@ -13,7 +13,7 @@ setup() {
   SCRIPTS="$BATS_TEST_DIRNAME/../../scripts"
   P="$SCRIPTS/promises.sh"
   TMP="$BATS_TEST_TMPDIR"
-  unset CODEX_STORE_ROOTS CODEX_ROOT HOWDOI_HELPER CLAUDE_CODE_AGENT
+  unset CODEX_STORE_ROOTS CODEX_ROOT CODEX_RECORDS_DIR HOWDOI_HELPER CLAUDE_CODE_AGENT
   export HOME="$TMP/home" KNOWLEDGE_HOME="$TMP/kh" CLAUDE_CONFIG_DIR="$TMP/cc"
   export PROCEDURES_STATE_DIR="$TMP/state" HOWDOI_LOG="$TMP/log.jsonl"
   export CLAUDE_CODE_SESSION_ID="sess-1" HOWDOI_MIN_FREE_MB=0 HOWDOI_QUEUE_SECS=0 HOWDOI_WAIT_POLL_SECS=1 HOWDOI_START_SECS=3
@@ -468,6 +468,83 @@ remote() {
   [[ "$output" == *"pushed"* ]]
   git -C "$TMP/remote.git" grep -q 'says MERGED' HEAD
   ! git -C "$TMP/remote.git" log --all -p | grep -q 'Boil water' || false
+}
+
+@test "drafts are saved and found where CODEX_RECORDS_DIR says records live" {
+  mv "$ROOT/records" "$ROOT/custom"; export CODEX_RECORDS_DIR=custom
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  reply answer "$(printf '1. Boil water.\n\nSOURCES: draft.%s\nMISSING:\n- nothing' "$id")"
+  run bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"
+  [[ "$output" == *"draft.$id is not checked yet"*"/custom/procedures/$id.md"* ]]
+}
+
+@test "two helpers for one promise: the second stops, one draft is written" {
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new
+  sed -i.bak 's|^in=.*|&; sleep 1|' "$STUB/claude"
+  for i in 1 2; do bash "$SCRIPTS/how-do-i-fill.sh" "$id" & done; wait
+  [ "$(grep -c '^== write' "$STUB/calls")" -eq 1 ]
+  [ "$(jq -r 'select(.event=="filled").result' "$HOWDOI_LOG")" = new ]
+}
+
+@test "a result that could not be logged is a failure, and a second run logs the saved draft" {
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new
+  export MISTAKES_NO_FLOCK=1 MISTAKES_LOCK_WAIT_SECS=0; mkdir "$HOWDOI_LOG.lock.d"
+  run bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  [ "$status" -eq 1 ]
+  transcript "$id" "tea is in the cup"
+  for r in worked unclear; do
+    reply review "{\"result\":\"$r\",\"quote\":\"tea is in the cup\"}"
+    run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
+    [ "$status" -eq 1 ]; [[ "$output" == *"$id  NOT SAVED"* && "$output" != *"-> worked"* ]]
+  done
+  rmdir "$HOWDOI_LOG.lock.d"; : > "$STUB/calls"
+  run bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  [ "$status" -eq 0 ]; [ ! -s "$STUB/calls" ]
+  last | jq -e --arg d "draft.$id" '.event=="filled" and .result=="new" and .record==$d'
+}
+
+@test "a promise closed while the review was reading keeps its newer close" {
+  export P; sed -i.bak 's|^printf .helper=|[ $kind != review ] \|\| bash "$P" close "$(cat "$STUB/id")" worked "PR is MERGED" >/dev/null; &|' "$STUB/claude"
+  for r in unclear "did not work"; do
+    id="$(open_one q)"; echo "$id" > "$STUB/id"; transcript "$id" "error: unknown flag"
+    reply review "{\"result\":\"$r\",\"quote\":\"error: unknown flag\",\"fix\":\"use --auto\"}"
+    run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0 --limit 1
+    [ "$status" -eq 0 ]; [[ "$output" == *"$id  skipped: it changed"* && "$output" != *"To fix"* ]]
+    last | jq -e --arg id "$id" '.id==$id and .by=="asker" and .result=="worked"'
+  done
+}
+
+@test "wait does not hand out the last try's result while a new helper runs" {
+  id="$(open_one q '[]' '["new: x"]')"; mkdir -p "$PROCEDURES_STATE_DIR/how-do-i-helpers"
+  jq -n --arg id "$id" '{event:"filled",id:$id,result:"not started",note:"no slot"}' | bash "$P" add
+  ln -s "$$" "$PROCEDURES_STATE_DIR/how-do-i-helpers/$id"
+  HOWDOI_WAIT_SECS=1 run bash "$P" wait "$id"
+  [ "$status" -ne 0 ]; [[ "$output" == *"not back after"* ]]
+  rm "$PROCEDURES_STATE_DIR/how-do-i-helpers/$id"
+  run bash "$P" wait "$id"
+  [[ "$output" == *"not started. no slot"* ]]
+}
+
+@test "a short command confirms a draft only when it is the whole command" {
+  a="$(open_one 'state?' '[]' '["new: state"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$a"
+  id="$(open_one 'state again?' "[\"draft.$a\"]")"; transcript "$id" "nothing to commit"
+  sed -i.bak 's/kettle --boil && pour/git status/' "$CLAUDE_CONFIG_DIR/projects/p/sess-1/subagents/agent-a.jsonl"
+  for ran in "git" "git status"; do
+    reply review "$(jq -nc --arg d "draft.$a" --arg r "$ran" '{result:"worked",quote:"nothing to commit",used:[{id:$d,ran:$r}]}')"
+    out="$(bash "$SCRIPTS/how-do-i-review.sh" --min-age 0 --dry-run)"
+    [ "$ran" = git ] && [[ "$out" != *"Ready to move"* ]] || [[ "$ran" = "git status" && "$out" == *"Ready to move"* ]]
+  done
+}
+
+@test "a flag without its value is a usage error, not a hang" {
+  for f in --question --question-file --index-dir --select-model --answer-model --answer-prompt; do
+    run perl -e 'alarm 5; exec @ARGV' bash "$SCRIPTS/how-do-i.sh" "$f"
+    [ "$status" -eq 2 ]; [[ "$output" == *"$f needs a value"* ]]
+  done
+}
+
+@test "the review asks for a quote short enough to be stored whole" {
+  grep -q '^- "quote": .*12 to 300 characters' "$SCRIPTS/../skills/how-do-i/references/review.prompt.md"
 }
 
 # --- the way in ---

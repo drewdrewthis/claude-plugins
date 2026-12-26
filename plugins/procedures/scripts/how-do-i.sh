@@ -489,6 +489,9 @@ DRY_RUN=false
 TIMING=false
 
 while [ "$#" -gt 0 ]; do
+    case "$1" in --question|--question-file|--index-dir|--select-model|--answer-model|--answer-prompt)
+        [ "$#" -ge 2 ] || { echo "how-do-i: $1 needs a value (see --help)" >&2; exit 2; } ;;
+    esac
     case "$1" in
         --question)      QUESTION_TEXT="${2:-}"; shift 2 ;;
         --question-file) QUESTION_FILE="${2:-}"; shift 2 ;;

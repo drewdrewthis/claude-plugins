@@ -12,13 +12,15 @@
 # somebody moves it into the library and deletes the file.
 
 HD_DIR="$(procedures_state_dir)/how-do-i-drafts"
+# The override renames the records folder of every store, this one included.
+HD_NEW="${CODEX_RECORDS_DIR:-records}/procedures"
 # One symlink to the pid of each running helper: slot-<n>, and one per promise.
 # shellcheck disable=SC2034  # read by the scripts that source this
 HD_JOBS="$(procedures_state_dir)/how-do-i-helpers"
 # shellcheck disable=SC2034
 HD_MARK="> Not checked yet"
 
-# hd_save <records/procedures|changes> <promise-id> — stdin becomes the draft.
+# hd_save <$HD_NEW|changes> <promise-id> — stdin becomes the draft.
 # Written aside and renamed, so a reader never sees half a file.
 hd_save() (
     umask 077
@@ -29,7 +31,7 @@ hd_save() (
 hd_file() {
     local f
     [[ "$1" =~ ^draft\.hdi-[0-9a-f-]+$ ]] || return 1
-    for f in "$HD_DIR/records/procedures/${1#draft.}.md" "$HD_DIR/changes/${1#draft.}.md"; do
+    for f in "$HD_DIR/$HD_NEW/${1#draft.}.md" "$HD_DIR/changes/${1#draft.}.md"; do
         [ ! -f "$f" ] || { printf '%s\n' "$f"; return 0; }
     done
     return 1
