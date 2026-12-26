@@ -2,7 +2,13 @@
 
 <!-- PLUGIN ADAPTATION (owner-directed, drewdrewthis/claude-plugins#186): on a re-sync from orchard-codex, keep this file's readiness-check path, C1–C9, C11–C14 un-draft gate, quoted-verdict report and REST watcher fallback. -->
 
-Open the PR, arm a watcher immediately, drive to green. The session that opens the PR owns watching it until it's ready — don't hand that off and walk away.
+## Whose PR
+
+A PR is yours only if your session or task opened it, or you were told to ship it. A shared GitHub login proves nothing. A PR a person opened isn't yours. Release PRs aren't yours by default: follow `~/.knowledge/modules/shared/records/procedures/github/release-please-post-merge/PROCEDURE.md`. Unsure: don't merge.
+
+**If the PR isn't yours, don't push, rebase, un-draft, resolve threads, merge or ask for reviews.**
+
+Open the PR, arm a watcher immediately, drive to merged. The session that opens the PR owns watching it until it's merged — don't hand that off and walk away.
 
 ```bash
 echo '{"pr": <N>, "phase": "monitor"}' > "/tmp/claude-ship-flow-$CLAUDE_SESSION_ID"
@@ -37,7 +43,7 @@ Open as draft or ready per repo convention (`gh pr create`) to get the PR number
    until fetch_checks_rest <owner> <repo> "$sha" | jq -es '.[0] // [] | length > 0 and all(.[]; (.status // "COMPLETED") == "COMPLETED" and .state != "PENDING")' >/dev/null; do sleep 30; done
    echo "CI finished $sha"
    ```
-   `pr.sh` is session-length: it watches CI checks, new comments, review threads, and pushes. The REST fallback watches CI only and is NOT session-length — it prints `watching <sha>`, waits until no check on that one head sha is pending, prints `CI finished <sha>` and exits. It does not judge the result: the raw check list holds superseded runs (an old `CANCELLED` beside a newer `SUCCESS`), so read the CI verdict from the C2 line of the Step 5 item 1 command, which collapses them. A red check shows only when the whole run has finished. Re-arm it after every push, because the sha changed. Pass Logic C is your only review-thread signal there, so run it every iteration — after the fallback exits, keep iterating Step 2 yourself until the readiness check prints `overall: READY`, or `AWAITING_HUMAN` for a missing code owner; do not idle waiting for an event. Verify the watch armed within ~30s (baseline line or `WATCH-DEGRADED` for `pr.sh`; the `watching <sha>` line for the fallback) — don't assume it did. On a fallback box, `monitor_armed: true` (below) means a watch is running, or the last one ended with every check finished on the current HEAD.
+   `pr.sh` is session-length: it watches CI checks, new comments, review threads, and pushes. The REST fallback watches CI only and is NOT session-length — it prints `watching <sha>`, waits until no check on that one head sha is pending, prints `CI finished <sha>` and exits. It does not judge the result: the raw check list holds superseded runs (an old `CANCELLED` beside a newer `SUCCESS`), so read the CI verdict from the C2 line of the Step 5 item 1 command, which collapses them. A red check shows only when the whole run has finished. Re-arm it after every push, because the sha changed. Pass Logic C is your only review-thread signal there, so run it every iteration — after the fallback exits, keep iterating Step 2 yourself until the readiness check prints `overall: READY` or Step 5 says to stop waiting; do not idle waiting for an event. Verify the watch armed within ~30s (baseline line or `WATCH-DEGRADED` for `pr.sh`; the `watching <sha>` line for the fallback) — don't assume it did. On a fallback box, `monitor_armed: true` (below) means a watch is running, or the last one ended with every check finished on the current HEAD.
 
 Once verified alive, mark it in the flag:
 
@@ -45,11 +51,11 @@ Once verified alive, mark it in the flag:
 echo '{"pr": <N>, "phase": "monitor", "monitor_armed": true}' > "/tmp/claude-ship-flow-$CLAUDE_SESSION_ID"
 ```
 
-If the Monitor is later stopped before `done` (e.g. to fix something inline), set `"monitor_armed": false` (or drop the key) until it's re-armed — the Stop hook checks this key while `phase: monitor`. The same applies on the fallback when C2 fails after the watch ends, or the watch belongs to an older HEAD: set `false` until you re-arm after the fix push.
+If the Monitor is later stopped before `done` (e.g. to fix something inline), set `"monitor_armed": false` (or drop the key) until it's re-armed. The same applies on the fallback when C2 fails after the watch ends, or the watch belongs to an older HEAD: set `false` until you re-arm after the fix push.
 
 ## Step 2 — Iteration loop (replaces ralph-loop)
 
-Each iteration, run Pass Logic Steps A–G below, then re-check `pr-ready-check.sh`. Loop until READY, MERGED, or AWAITING_HUMAN for a missing code owner. **Anti-wedge rules:**
+Each iteration, run Pass Logic Steps A–G below, then re-check `pr-ready-check.sh`. Loop until READY or MERGED, or Step 5 says to stop waiting. **Anti-wedge rules:**
 - Commit incrementally every iteration you touch code, and **push every commit immediately** — `origin/<branch>` must equal `HEAD` at the end of every turn (owner standing rule 2026-09-23). Unfinished work lives in a draft PR on the remote, never only on the box.
 - If analyzing >5 min with 0 files written, stop and write the smallest fix.
 - Don't delegate the whole task to one sub-agent — you (this session) own conflict resolution and final commits; delegate discrete pieces.
@@ -95,7 +101,6 @@ Each iteration, run Pass Logic Steps A–G below, then re-check `pr-ready-check.
 | `git push` | check `headRefOid` changed |
 | PR body PATCH | re-fetch, check first 100 chars |
 | `gh pr ready` | re-fetch, check `draft == false` |
-| add reviewer | check `requested_reviewers` actually contains them |
 | thread resolve | re-query `isResolved` |
 
 ### Known silent failures — check for these, don't assume success
@@ -104,7 +109,6 @@ Each iteration, run Pass Logic Steps A–G below, then re-check `pr-ready-check.
 - `@file` literal-string bug in some comment-posting paths.
 - `git push` silently rejected by a hook.
 - `gh pr ready` fails silently on branch protection.
-- Adding a reviewer succeeds even if they're not actually in the review pool.
 - Thread-resolve mutation can hit a stale node id and no-op.
 - `force-with-lease` can reject on stale info even when your rebase was correct — re-fetch and retry once.
 - A stray background `vitest`/`tsc` process can contaminate your local validation — kill stragglers before trusting a local run.
@@ -120,7 +124,7 @@ Each iteration, run Pass Logic Steps A–G below, then re-check `pr-ready-check.
 
 The script lives in the https://github.com/drewdrewthis/langwatch-sweatshop toolkit, not in this plugin. (Also `just pr-ready` in the toolkit, where `just` is installed.) Exit code of the bare command: 0 = `READY`, `AWAITING_HUMAN` or `MERGED`, 1 = `NOT_READY`, 2 = `ERROR` — a pipe into `jq` or `grep` hides it, so read `overall` there. If the path is missing on your box, that is a blocker to report — do not substitute your own reading of the criteria.
 
-This is the single source of truth — 13 criteria (C1–C9, C11–C14; C10 is reserved): open/non-draft/mergeable; CI green (supersede-aware; the shard tally is the separate G.1 script); review verdict READY at HEAD by a known reviewer; zero unresolved review signals (threads AND top-level comments, outdated-but-unresolved still counts as blocking); write-pr format present (`## Decisions` with at least one filled table row + `## Human verification` + `## How I can prove I was successful`); use-proof embedded (no backend-only exemption — non-UI surfaces prove via real invocation screenshots); no unfiled deferments; merged short-circuits to done; a raw capture from the running app in the proof section (C9: an HTTP status line, a `$ cmd` line with its output, or a linked `.txt`/`.log` — images alone do not pass; a UI-only PR declares `<!-- ui-only -->`); C11 review gate (fails on `reviewDecision` CHANGES_REQUESTED, on a bot review that could not run on HEAD, or — as `WAIT` — on REVIEW_REQUIRED or APPROVED with no approval on HEAD; a bot or person approval on HEAD counts); C12 merge state (`mergeStateStatus` must allow the merge; on a draft it defers to C1); C13 needs answer (no conversation comment, inline comment or non-approval review body still waiting on an answer); C14 owner's ask covered (one `## Owner's ask` section with a source and all items `- [x]`, or `## Owner's ask: none — <reason>`; no line promising more work in this PR). `AWAITING_HUMAN` (exit 0) means every criterion passes except an approval still owed (shown as `WAIT`, not `FAIL`): wait for the review bot; if C11 says a code owner's review is missing, tell the Chief Assistant. `READY` means your own PR may be merged.
+This is the single source of truth — 13 criteria (C1–C9, C11–C14; C10 is reserved): open/non-draft/mergeable; CI green (supersede-aware; the shard tally is the separate G.1 script); review verdict READY at HEAD by a known reviewer; zero unresolved review signals (threads AND top-level comments, outdated-but-unresolved still counts as blocking); write-pr format present (`## Decisions` with at least one filled table row + `## Human verification` + `## How I can prove I was successful`); use-proof embedded (no backend-only exemption — non-UI surfaces prove via real invocation screenshots); no unfiled deferments; merged short-circuits to done; a raw capture from the running app in the proof section (C9: an HTTP status line, a `$ cmd` line with its output, or a linked `.txt`/`.log` — images alone do not pass; a UI-only PR declares `<!-- ui-only -->`); C11 review gate (fails on `reviewDecision` CHANGES_REQUESTED, on a bot review that could not run on HEAD, or — as `WAIT` — on REVIEW_REQUIRED or APPROVED with no approval on HEAD; a bot or person approval on HEAD counts); C12 merge state (`mergeStateStatus` must allow the merge; on a draft it defers to C1); C13 needs answer (no conversation comment, inline comment or non-approval review body still waiting on an answer); C14 owner's ask covered (one `## Owner's ask` section with a source and all items `- [x]`, or `## Owner's ask: none — <reason>`; no line promising more work in this PR). `AWAITING_HUMAN` (exit 0) means every criterion passes except an approval still owed (shown as `WAIT`, not `FAIL`; see Step 5). `READY` means your own PR may be merged.
 
 C11 reads `reviewDecision` and C12 reads `mergeStateStatus`, so no separate cross-check is needed. The merge gate is the **union** of branch protection AND repository rulesets — check both.
 
@@ -142,7 +146,19 @@ Pending CI obligates you to keep watching to a terminal conclusion — never han
    ```
 2. Browser proof (or documented no-UI-surface exception) is embedded in the PR body.
 
-**Merge.** `READY` on our own agents' PR that you own: merge it without asking, then re-run item 1 and expect `MERGED`. A bot approval at the current head is enough; never say a PR needs a person's approval. Don't merge while #deploys says merging is closed or the PR is on hold: wait. A colleague's PR is theirs: don't merge it, don't push to it, don't ask for reviews on it.
+**Merge** your own PR on `READY`, without asking:
+
+1. The READY review verdict must come from a reviewer that didn't write the change.
+2. Take the head sha (`gh pr view <N> --json headRefOid -q .headRefOid`), then re-run item 1: still `READY`.
+3. Right before merging, read #deploys and the PR's comments. Merging closed, the PR on hold, or either unreadable: don't merge.
+4. `gh pr merge <N> --squash --match-head-commit <sha>`; never `--admin` or `--auto`.
+5. Re-run item 1 and expect `MERGED`.
+
+A bot approval at the current head is enough; never say a PR needs a person's approval.
+
+**Waiting** (merging closed, a hold, #deploys unreadable, an approval missing): keep phase `monitor`, set a reminder, report that you're waiting, end the turn. For the review bot's approval, first wait up to 30 minutes; if none arrives, tell the Chief Assistant too. A missing code owner's review (C11): tell the Chief Assistant at once.
+
+**Set `done` only on `MERGED`, or when the PR isn't yours.**
 
 ```bash
 echo '{"pr": <N>, "phase": "done"}' > "/tmp/claude-ship-flow-$CLAUDE_SESSION_ID"
@@ -152,7 +168,7 @@ Only then report ready/done to whoever is waiting on this.
 
 **The ready report quotes the verdict.** Paste the output of the command in item 1 into the report:
 
-- `overall: READY ✓`, `overall: AWAITING_HUMAN ◐` or `overall: MERGED ●` → quote that line (and any `WAIT` lines). `MERGED` is a merged report. `READY` left unmerged: say why (closed, on hold, or a colleague's PR). `AWAITING_HUMAN`: wait for the review bot; for a missing code owner, tell the Chief Assistant, report and stop.
+- `overall: READY ✓`, `overall: AWAITING_HUMAN ◐` or `overall: MERGED ●` → quote that line (and any `WAIT` lines). `MERGED` is a merged report. Anything else unmerged: say what you're waiting for, or that the PR isn't yours.
 - No `overall:` line (script missing or crashed), or `overall: ERROR` → report BLOCKED and quote the `ERROR`/`error:`/`No such file` line, or say the command printed nothing. Do not set `done`.
 - `overall: NOT_READY ✗` → quote it with every `FAIL` line, and report not ready. Do not set `done`.
 

@@ -1,6 +1,6 @@
 ---
 name: ship
-description: The one delivery flow for shipping code — launch a worker, implement an issue, orchestrate coders, review, browser-QA against the running app, open the PR and monitor it to green. Use this whenever the user says implement, build, fix, ship, deliver, start work on an issue, launch a worker/session, or when you are an agent that has just been launched to do coding work — even if they don't say "ship". Also fires on — get this PR green, fix CI, drive this PR. NOT for — docs-only edits, one-line config tweaks, answering questions, or ops work — those don't need the full flow.
+description: The one delivery flow for shipping code — launch a worker, implement an issue, orchestrate coders, review, browser-QA against the running app, open the PR and monitor it to merged. Use this whenever the user says implement, build, fix, ship, deliver, start work on an issue, launch a worker/session, or when you are an agent that has just been launched to do coding work — even if they don't say "ship". Also fires on — get this PR green, fix CI, drive this PR. NOT for — docs-only edits, one-line config tweaks, answering questions, or ops work — those don't need the full flow.
 ---
 
 # ship
@@ -34,7 +34,7 @@ Write/update `/tmp/claude-ship-flow-$CLAUDE_SESSION_ID` at every phase transitio
 echo '{"pr": <N or null>, "phase": "implement|review|browser-qa|monitor|done"}' > "/tmp/claude-ship-flow-$CLAUDE_SESSION_ID"
 ```
 
-A Stop hook (`~/.claude/hooks/ship-flow-stop.sh`) reads this file and blocks premature completion. Set `"phase": "done"` **only** after `pr-ready-check.sh` exits 0 and Step 5 of monitor.md is met (your own PR merged, or a stated reason it can't be) **and** browser proof (or documented no-UI-surface exception) is embedded in the PR body. Setting `done` early defeats the hook's purpose — don't.
+Set `"phase": "done"` **only** as `${CLAUDE_PLUGIN_ROOT}/skills/ship/references/monitor.md` Step 5 allows, with browser proof (or documented no-UI-surface exception) embedded in the PR body.
 
 ## Resuming mid-flow
 
