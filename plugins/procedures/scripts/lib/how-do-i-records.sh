@@ -25,6 +25,8 @@ hr_find() {
 
 # hr_commit <root> <what> <why> <evidence> <abs-path..> — the plugin's own
 # commit gate. Non-zero leaves the files in place, uncommitted.
+# Never pushes: a push would share text nobody has tried, and with it every
+# other unpushed commit in that library.
 hr_commit() {
     local root="$1" what="$2" why="$3" evidence="$4" paths="" f
     shift 4
@@ -32,7 +34,7 @@ hr_commit() {
     for f in "$@"; do [ ! -f "$f" ] || paths="$paths ${f#"$root"/}"; done
     # stderr only: that is where the gate says why it refused.
     # shellcheck disable=SC2069
-    CODEX_ROOT="$root" bash "$SCRIPT_DIR/commit-records.sh" --root "$root" --paths "$paths" \
+    CODEX_ROOT="$root" COMMIT_RECORDS_NO_PUSH=1 bash "$SCRIPT_DIR/commit-records.sh" --root "$root" --paths "$paths" \
         --what "$what" --why "$why" --source "/how-do-i" --evidence "$evidence" 2>&1 >/dev/null
 }
 
@@ -76,7 +78,7 @@ hr_undo() {
 }
 
 # hr_save <root> <dir> <what> <why> <evidence> <file..> — commit, or undo. Prints
-# the gate's reason. 0 also when it is committed and only the push failed.
+# the gate's reason.
 hr_save() {
     local root="$1" d="$2" err; shift 2
     err="$(hr_commit "$root" "$@")" && return 0

@@ -228,6 +228,18 @@ write_new() {
   grep -q 'helper=1' "$STUB/env"
 }
 
+@test "saving commits and never pushes, whatever the environment says" {
+  unset COMMIT_RECORDS_NO_PUSH
+  git init -q --bare "$TMP/remote.git"
+  git -C "$ROOT" remote add origin "$TMP/remote.git"
+  git -C "$ROOT" push -qu origin HEAD
+  before="$(git -C "$TMP/remote.git" for-each-ref)"; at="$(git -C "$ROOT" rev-parse HEAD)"
+  echo "- 2026-08-02 — more." >> "${REC%/*}/EVOLUTION.md"
+  SCRIPT_DIR="$SCRIPTS" bash -c '. "$1/lib/stores.sh"; . "$1/lib/how-do-i-records.sh"; hr_commit "$2" "1 test" "a test" "a test" "$3"' _ "$SCRIPTS" "$ROOT" "${REC%/*}/EVOLUTION.md"
+  [ "$(git -C "$ROOT" rev-parse HEAD)" != "$at" ]
+  [ "$(git -C "$TMP/remote.git" for-each-ref)" = "$before" ]
+}
+
 @test "the web helper gets no files and the file helper gets no web" {
   id="$(open_one q '[]' '["new: x"]')"; reply inside "private finding 42"
   bash "$SCRIPTS/how-do-i-fill.sh" "$id" || true   # no writer reply here
