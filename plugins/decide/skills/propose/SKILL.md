@@ -11,7 +11,7 @@ A good proposal is mostly thinking the person never sees. They get the result, s
 ## Think first, before you write to them
 
 **Size it first.**
-- **Small** (you can undo it, under an hour of work): a quick look, one other way, no critic, three or four lines.
+- **Small** (needs their yes, under an hour of work): a quick look, one other way, no critic, three or four lines. If you can just do it and undo it yourself, don't propose it: use /decide, act, report.
 - **They think out loud:** say in two lines what you take the goal to be and which way you lean, and ask one question. If they ask "how would you do this?" or "what do you propose?", they want the full proposal.
 - **Anything else:** all four steps.
 
