@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/drewdrewthis/claude-plugins/compare/procedures-v0.19.0...procedures-v0.20.0) (2026-12-27)
+
+
+### Features
+
+* **procedures:** /how-do-i answers a gap with a plan, not a procedure ([#311](https://github.com/drewdrewthis/claude-plugins/issues/311)) ([6668e3f](https://github.com/drewdrewthis/claude-plugins/commit/6668e3f6c0da3f4f8f2ea6a4f1df82f75225b79e))
+
 ## [0.19.0](https://github.com/drewdrewthis/claude-plugins/compare/procedures-v0.18.2...procedures-v0.19.0) (2026-12-27)
 
 
