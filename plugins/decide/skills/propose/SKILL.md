@@ -24,12 +24,14 @@ Everything they need to say yes or no, nothing else. Follow the person's length 
 - **Goal:** one line.
 - **I propose:** the best way, in one or two lines.
 - **Example:** one real case, before and after, or a picture when it is something to look at. People judge an example faster than a description.
-- **Why this one:** what the other ways were and why they lost, one line.
+- **Why this one:** name the other way and why it lost, in one line: "Not X, because …". Without it they can't tell whether you compared anything, and they will ask.
 - **Biggest hole:** the worst thing that is still true about it, and what it costs. After a critic: what you changed because of them.
 - **Left out:** what they might expect and won't get.
 - **One question** they can answer with one word.
 
-Put a link or a file with each fact and number, so they can check it. Say "not checked" where you did not. Leave out a line that has nothing to say.
+Put a link or a file path with each fact and number, so they can open it; naming a source ("the log") is not enough. Say "not checked" where you did not. Too long? Cut facts, not the other way or the hole.
+
+Before you send it, read their message once more. Each worry and question in it needs an answer in yours. A good idea that skips the thing they were worried about loses to a plainer one that answers it.
 
 ## Then wait
 
