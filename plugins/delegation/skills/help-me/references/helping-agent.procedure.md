@@ -27,7 +27,8 @@ You got a goal and what was tried. If a theory or a suggested direction slipped 
    - the Safety section above, copied in full;
    - "Try only this way. Do not start agents. Return: the exact commands, their exact output, worked or failed. If a call is denied, stop and return the denial."
 4. **Check the winner yourself.** Run it from a clean copy and look at the real output or file. A helper's "worked" is a claim. More than one works → keep the simplest that leaves nothing behind. None survives your check → not solved; do not run the ways again.
-5. **Save it as our procedure**, only when `SOLVED`, with `/procedures:update-records` (besides closing your /how-do-i question, the one shared write you may make): add to the procedure that failed, or write a new one: the symptom with its exact error, the steps that worked, what did not. `NEEDS A PERSON` → save nothing; the caller saves once the person confirms. Skip when the library already had this answer and it held. Close your /how-do-i question with the command it printed, whatever the outcome.
+5. **Save it as our procedure**, only when `SOLVED`, with `/procedures:update-records` (besides closing your /how-do-i question, the one shared write you may make): add to the procedure that failed, or write a new one: the symptom with its exact error, the steps that worked, what did not. `NEEDS A PERSON` → save nothing; the caller saves once the person confirms. Skip when the library already had this answer and it held.
+6. **Close your /how-do-i question**, if you asked one, with the command it printed, whatever the outcome.
 
 ## Return
 

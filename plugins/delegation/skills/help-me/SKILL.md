@@ -1,7 +1,7 @@
 ---
 name: help-me
-description: "Get a hard problem solved by fresh eyes. You hand over two fields only, the goal and what was tried already; one new agent looks up the known way, lists every other way, tries them with a cheap parallel swarm and returns the one it proved, or every way with its exact error."
-when_to_use: "When you are stuck: you followed the procedure, or had none and improvised, and it still fails. Also when asked to get help, a fresh pair of eyes, an expert or a swarm on a problem. NOT on a first try (use /procedures:how-do-i), and NOT when only a person can unblock it (approval, access, login, a denied call): ask that person at once."
+description: "Get unstuck: a fresh agent that does not share your theory looks up the known way, tries the other ways in parallel on copies, and returns the one it proved, or every way with its exact error. You hand over only the goal and what was tried."
+when_to_use: "Use when two different tries at the same goal have failed, the same error is back after a fix, or you are about to try one more variation, even if you feel sure of it: that is usually the theory that has you stuck. Also when asked for fresh eyes, an expert or a swarm. Not on a first try (use /procedures:how-do-i), nor when only a person can unblock it (approval, access, login, a denied call): ask them at once."
 user-invocable: true
 argument-hint: "goal: <what must be true> / what was tried already: <each try + its exact error>"
 ---
@@ -15,6 +15,15 @@ goal: <what must be true at the end, the check that shows it, and any limit alre
 what was tried already:
 - <exact command or change> -> <exact error or output, copied, not retold>
 - looked up: /how-do-i "<your question>" -> <its answer, copied> (only if you asked it)
+```
+
+Example:
+
+```
+goal: a PNG screenshot of http://localhost:3000 exists at $TMPDIR/shot.png and shows the page. Limit: no new global installs.
+what was tried already:
+- `npx playwright screenshot http://localhost:3000 $TMPDIR/shot.png` -> `Socket path too long`
+- same command with `--browser firefox` -> `Socket path too long`
 ```
 
 Take them from `$ARGUMENTS`; fill gaps from this conversation. Include the paths, versions and environment the tries ran in: the helper sees nothing else.
@@ -44,4 +53,4 @@ No Agent tool here → you are too deep to start one: return the two fields to w
 - **NOT SOLVED** → give the person or agent you report to the list as it is.
 - **Needs a person** → ask them now, naming the one thing they must do. Once they confirm it works, save its "What works" as our procedure with `/procedures:update-records`.
 
-One /help-me per goal, whatever comes back.
+One /help-me per goal: it already tried every way it could find, so a second run pays again for the same list. Come back only with something new, such as access you did not have.
