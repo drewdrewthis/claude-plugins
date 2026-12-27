@@ -23,7 +23,7 @@
     {
       "name": "about-my-person",
       "source": "./plugins/about-my-person",
-      "description": "One curated file tracking who your person is + the /about-my-person maintenance procedure."
+      "description": "One curated file tracking who your person is + the /about-my-person maintenance procedure. /laze-memory: how to save, correct, check and clear Laze memory lines."
     },
     {
       "name": "take-note",
