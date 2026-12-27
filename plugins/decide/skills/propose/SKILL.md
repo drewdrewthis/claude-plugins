@@ -32,7 +32,7 @@ Everything they need to say yes or no, nothing else. Follow the person's length 
 - **Why this one:** name the other way and why it lost, in one line: "Not X, because …". Without it they can't tell whether you compared anything, and they will ask.
 - **Biggest hole:** the worst thing that is still true about it, and what it costs. After a critic: what you changed because of them.
 - **Left out:** what they might expect and won't get.
-- **One question** they can answer with one word.
+- **One question** that asks for permission, answered with one word: "Shall I …?" You already chose, so don't hand the choice back ("A or B?", "which one?").
 
 Give each fact and number a link or a file path they can open; "the log" is not enough. Links don't count toward the length. Write "not checked" where you did not check. Too long? Drop extra facts. Never drop "Not X, because …" or the biggest hole.
 
