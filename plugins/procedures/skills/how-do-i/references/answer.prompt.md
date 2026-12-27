@@ -11,7 +11,7 @@ MISSING:
 - nothing
 
 Replace "- nothing" when something would stop or mislead the asker, one line each, at most three:
-- new: <the procedure that should exist and does not>
+- new: <the procedure that should exist and does not; a plan that covers the question is enough for now, so then no "new:">
 - outdated: <id of a procedure, starting with proc.>: <what in it looks old, wrong or contradicted, and by what>
 - gap: <the fact the asker needs that no record holds; a fact or a past decision is always a gap, never new>
 

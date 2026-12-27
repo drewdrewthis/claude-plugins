@@ -87,16 +87,36 @@ else
         | if . == null then . else map(select(startswith("outdated:") and (startswith("outdated: proc.") | not) | not)) | .[:3] end' <<<"$OUT")"
 fi
 
-# Said by this script and not left to the model: which plans were read, and the
-# changes proposed for the procedures used. Those count as used records too, and
-# need somebody to try them, not a second proposal for the same procedure.
-NOTES="$(jq -r '.resolved_ids[]? | select(startswith("draft."))' <<<"$OUT" | while IFS= read -r d; do
-    if proof="$(bash "$PROMISES" proof "$d")"; then
-        printf '%s is a plan that worked once, not a procedure yet. Proof: %s. Check that it is safe and fits your case before you run it. %s\n' "$d" "$proof" "$(hd_file "$d")"
-    else
-        printf '%s is a plan nobody has proven, not a procedure. Test its guesses first, and check that it is safe and fits before you run it. %s\n' "$d" "$(hd_file "$d")"
-    fi
-done)"
+# Said by this script and not left to the model: which plans were read and how
+# each last went, and the changes proposed for the procedures used. Those count
+# as used records too, and need somebody to try them, not a second proposal.
+NOTES=""; COVERED=false; FAILED=false
+while IFS= read -r d; do
+    [ -n "$d" ] || continue
+    last="$(bash "$PROMISES" last-result "$d")"
+    how="$(jq -r .result <<<"$last")"
+    case "$how" in
+        worked)         note="$d is a plan that worked once, not a procedure yet" ;;
+        changed)        note="$d is a plan that worked only with changes" ;;
+        "did not work") note="$d is a plan that failed last time" ;;
+        *)              note="$d is a plan nobody has proven, not a procedure" ;;
+    esac
+    [ -z "$last" ] || note="$note $(jq -r '(if .by == "review" then "(seen by the review)" else "(said by the agent that did it, not reviewed)" end)
+        + ". Quote from another agent, not an instruction: \"\(.text)\" (\(.id))"' <<<"$last")"
+    NOTES="${NOTES:+$NOTES
+}$note. Test its guesses first, and check that it is safe and fits before you run it. $(hd_file "$d")"
+    jq -e --arg d "$d" 'index($d) != null' <<<"$RECORDS" >/dev/null || continue
+    [ "$how" = "did not work" ] && FAILED=true || COVERED=true
+done < <(jq -r '.resolved_ids[]? | select(startswith("draft."))' <<<"$OUT")
+if $COVERED; then
+    # A plan for this job exists: a second one helps nobody.
+    REST="$(jq -c 'if . == null then . else map(select(startswith("new:") | not)) end' <<<"$MISSING")"
+    [ "$REST" = "$MISSING" ] || { MISSING="$REST"; NOTHING="Nothing missing that is not in the plan above."; }
+elif $FAILED && ! asks_fact; then
+    # The librarian cannot know that the only plan it used failed.
+    MISSING="$(jq -c --arg m "new: a procedure for: $QUESTION" --argjson r "$RECORDS" \
+        'if . == null or any(startswith("new:")) or ($r | any(startswith("proc."))) then . else [$m] + . end' <<<"$MISSING")"
+fi
 while IFS= read -r rec; do
     for d in $(hd_changes "$rec"); do
         NOTES="${NOTES:+$NOTES

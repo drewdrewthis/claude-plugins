@@ -13,10 +13,12 @@ Creates a `PROCEDURE.md` + `EVOLUTION.md` pair under `records/procedures/<area>/
 
 # Triggers
 
-- "We should have a procedure for this"
-- "Add this as a procedure" / "codify this"
-- Novel multi-step work just succeeded with no matching procedure found
-- Post-task retrospective noting a repeatable pattern
+<!-- PLUGIN ADAPTATION: owner rule, a new procedure is written only after the work was done. -->
+
+- A person directly asks: "We should have a procedure for this", "Add this as a procedure", "codify this"
+- You are the librarian, after the work was done and its outcome was seen, e.g. a plan listed by the `/how-do-i` review
+
+Anyone else who finds no procedure works by the plan `/how-do-i` gives, closes the question with proof, and writes nothing here.
 
 ## Steps
 

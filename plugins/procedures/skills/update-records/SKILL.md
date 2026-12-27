@@ -1,8 +1,9 @@
 ---
 name: update-records
-description: "Write any durable knowledge artifact to its store — mistake, decision, solution, failure-mode, procedure, evolution, principle, invariant, policy, standard, reference, or skill. THE single entry point: there is no separate create or log command. Use when the user corrects you (mistake), a judgment call is resolved (decision), a non-obvious fix is confirmed (solution), a recurring agent mistake reaches the promotion bar (failure-mode), or novel work needs crystallizing and /how-do-i returned nothing (procedure, reference, skill, or a rule kind). Triggers: 'log a mistake', 'record this decision', 'document this fix', 'promote this to a failure mode', 'write a procedure for this', 'create a new skill', or codifying a rule after a correction."
+description: "Write any durable knowledge artifact to its store — mistake, decision, solution, failure-mode, procedure, evolution, principle, invariant, policy, standard, reference, or skill. THE single entry point: there is no separate create or log command. Use when the user corrects you (mistake), a judgment call is resolved (decision), a non-obvious fix is confirmed (solution), a recurring agent mistake reaches the promotion bar (failure-mode), or novel work needs crystallizing and /how-do-i returned nothing (reference, skill, or a rule kind). A new procedure is written by only the librarian, after the work was done, or when a person directly asks for one; no procedure found means work by the plan /how-do-i gives. Triggers: 'log a mistake', 'record this decision', 'document this fix', 'promote this to a failure mode', 'write a procedure for this', 'create a new skill', or codifying a rule after a correction."
 user-invocable: true
 argument-hint: "<kind> [text]"
+# PLUGIN ADAPTATION: owner rule, a new procedure is written only after the work was done.
 ---
 
 # /update-records
@@ -16,7 +17,7 @@ THE single entry point for every knowledge artifact. Pick `<kind>` from the tabl
 | `decision` | `log-record.sh` | `records/decisions/` |
 | `solution` | `log-record.sh` | `records/solutions/` |
 | `failure-mode` | `log-record.sh` | `records/failure-modes/` |
-| `procedure` | follow `references/create-procedure.procedure.md` | `records/procedures/<name>/PROCEDURE.md` + seed its `EVOLUTION.md` |
+| `procedure` | the librarian, after the work was done, or when a person directly asks: follow `references/create-procedure.procedure.md` | `records/procedures/<name>/PROCEDURE.md` + seed its `EVOLUTION.md` |
 | `evolution` | by hand from `templates/evolution.template.md` | beside the procedure it tracks |
 | `principle` `invariant` `policy` `standard` | by hand from the matching `templates/<kind>.template.md` | `records/{principles,invariants,policies,standards}/` |
 | `reference` | follow `references/create-reference.procedure.md` | the store that procedure names |

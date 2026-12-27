@@ -13,6 +13,14 @@ The scripts are in `../../../scripts/`, seen from this file.
 2. Read two or three verdicts against their quote. If they hold up, run it again without `--dry-run`. It closes promises with the quote as proof. The model is asked again, so a verdict can differ.
 3. Work through **To fix**: patch each procedure with `/evolve-procedure`, using the reason given. For a plan or a proposed change (`draft.…`) that failed, delete its file.
 4. Work through **For the librarian to write up**: plans whose steps were seen running, with the outcome proven. You are the librarian here; the agent that did the work was told not to write it. For each:
+   - Look whether it is already written: the live librarian may have been first. For each library root:
+
+     ```bash
+     { grep -rlF -e '<session>' -e '<promise id>' <root>/records/procedures
+       git -C <root> log --format= --name-only -F --grep='<session>' -- records/procedures; } | sort -u
+     ```
+
+     If a procedure it lists covers the job, only delete the plan.
    - Read what was really done in the session it names, from the promise id on. Write that with `/update-records procedure`, not the plan: a guess that was wrong or never tested stays out.
    - Name the promise id and the session as the evidence, so the procedure links the work it came from. Keep names, paths and secrets out. One use proves that one case, not every line.
    - Then delete that one plan file. Until then the next asker gets the plan, marked as a plan.

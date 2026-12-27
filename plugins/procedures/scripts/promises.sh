@@ -14,7 +14,7 @@
 #   promises.sh open <question> <records-json> <missing-json>   prints the new id
 #   promises.sh add [<last>]                  one event object on stdin; with <last>, only
 #                                             while that is still the promise's last (else 3)
-#   promises.sh proof <draft-id>              how that plan was seen to work; exit 1 if it was not
+#   promises.sh last-result <draft-id>        how that plan last went, as JSON; nothing if untried
 #   promises.sh show <id>                     {id, open, close, filled, checked, last}
 #   promises.sh scrub                         stdin with secrets removed
 #
@@ -24,7 +24,8 @@
 #            filled no longer counts)
 #   filled   id, time, result, record, note           (stage two came back)
 #   close    id, time, result, proof, by              (by: asker | review; the
-#            review adds confirmed: the plans and changes it saw used)
+#            review adds confirmed: the plans and changes it saw used,
+#            tried: those the asker had, and why: what was different or failed)
 #   checked  id, time, result, why, by                (review could not tell)
 # Each also has a random `rev`, so two alike in the same second still differ.
 # The latest close of an id is the one that counts. A "worked" the review finds
@@ -115,13 +116,22 @@ state() {
 
 cmd_show() { state | jq -ce --arg id "$1" '.[] | select(.id == $id)'; }
 
-# A plan is proven by the review, when it saw the plan's steps run, or by the
-# asker it was written for, unless that job was done before the plan came back.
-cmd_proof() { # <draft-id>
-    state | jq -re --arg d "$1" 'map(select(.close.result == "worked") | select(
-            if .close.by == "review" then .close.confirmed // [] | index($d)
-            else .filled.record == $d and .close.time >= .filled.time end))
-        | last // empty | "\"\(.close.proof | gsub("\\s+"; " "))\" (\(.id))"'
+# How a plan last went, as {result, by, text, id}; nothing when nobody tried it.
+# The review counts when it saw that plan used, an asker when it had the plan:
+# its own once it came back, or an earlier one its answer used. The text is
+# somebody else's and goes to another agent, so it comes out as one short line
+# without control or invisible characters, or double quotes to break out of.
+cmd_last_result() { # <draft-id>
+    state | jq -c --arg d "$1" '
+        def has($l): ($l // []) | index($d) != null;
+        def quotable: gsub("\u001b\\[[0-9;?]*[ -/]*[@-~]"; "") | gsub("[\\s\\p{Cc}]+"; " ") | gsub("\\p{Cf}"; "")
+            | gsub("\""; "\u0027") | gsub("^ +| +$"; "") | if length > 200 then .[:200] + "..." else . end;
+        map(select(.close) | select(
+            if .close.by != "review" then has(.open.records) or (.filled.record == $d and .close.time >= .filled.time)
+            elif .close.result == "did not work" then has(.close.tried // .open.records)
+            else has(.close.confirmed) end))
+        | sort_by(.close.time) | last // empty
+        | {result: .close.result, by: .close.by, text: (.close.why // .close.proof // "" | quotable), id}'
 }
 
 cmd_list() {
@@ -204,7 +214,7 @@ case "$cmd" in
     summary) cmd_summary ;;
     close)   cmd_close "$@" ;;
     wait)    [ "$#" -eq 1 ] || die "wait needs one id" 2; cmd_wait "$1" ;;
-    proof)   [ "$#" -eq 1 ] || die "proof needs one id" 2; cmd_proof "$1" ;;
+    last-result) [ "$#" -eq 1 ] || die "last-result needs one id" 2; cmd_last_result "$1" ;;
     show)    [ "$#" -eq 1 ] || die "show needs one id" 2; cmd_show "$1" ;;
     open)    [ "$#" -eq 3 ] || die "open needs question, records, missing" 2; cmd_open "$@" ;;
     add)     add_event "$@" ;;

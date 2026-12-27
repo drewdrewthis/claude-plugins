@@ -153,8 +153,9 @@ while IFS= read -r p; do
         seen "TOOL CALL" "$ran" "$from_file" || grep -qxF -- "TOOL CALL: $ran" "$from_file" || continue
         CONFIRMED="$(jq -c --arg d "$d" '. + [$d]' <<<"$CONFIRMED")"
     done
-    save "$(jq -n --arg id "$id" --arg r "$result" --arg p "$quote" --argjson c "$CONFIRMED" \
-        '{event: "close", id: $id, result: $r, proof: $p, by: "review", confirmed: $c}')" || continue
+    save "$(jq -n --arg id "$id" --arg r "$result" --arg p "$quote" --arg w "${fix:-$why}" --arg t "$DRAFTS" --argjson c "$CONFIRMED" \
+        '{event: "close", id: $id, result: $r, proof: $p, by: "review", confirmed: $c, tried: ($t | split("\n"))}
+         + (if $r == "worked" or $w == "" then {} else {why: $w} end)')" || continue
     jq -r --argjson c "$CONFIRMED" --arg r "$result" '. as $p | $c[] | [., $p.id, $r, ($p.open.session // "unknown")] | @tsv' <<<"$p" >> "$WORK/confirmed"
     printf '%s  %s -> %s: "%s"\n' "$id" "$NOW" "$result" "$quote"
     # A plan that got there with changes is written up, not fixed.
