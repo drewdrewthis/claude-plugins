@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/drewdrewthis/claude-plugins/compare/delegation-v0.3.0...delegation-v0.4.0) (2026-12-27)
+
+
+### Features
+
+* **delegation:** add /help-me, fresh eyes and a cheap swarm for a stuck agent ([#302](https://github.com/drewdrewthis/claude-plugins/issues/302)) ([e37372b](https://github.com/drewdrewthis/claude-plugins/commit/e37372bff754871e11bc634fa221125abae204e2))
+
 ## [0.3.0](https://github.com/drewdrewthis/claude-plugins/compare/delegation-v0.2.1...delegation-v0.3.0) (2026-12-27)
 
 
