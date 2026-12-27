@@ -1,7 +1,7 @@
 ---
 name: help-me
 description: "Get a hard problem solved by fresh eyes. You hand over two fields only, the goal and what was tried already; one new agent looks up the known way, lists every other way, tries them with a cheap parallel swarm and returns the one it proved, or every way with its exact error."
-when_to_use: "When you are stuck: you followed the procedure, or had none and improvised, and it still fails. Also when asked to get help, a fresh pair of eyes, an expert or a swarm on a problem. NOT on a first try (use /what-do-i-know), and NOT when only a person can unblock it (approval, access, login, a denied call): ask that person at once."
+when_to_use: "When you are stuck: you followed the procedure, or had none and improvised, and it still fails. Also when asked to get help, a fresh pair of eyes, an expert or a swarm on a problem. NOT on a first try (use /procedures:how-do-i), and NOT when only a person can unblock it (approval, access, login, a denied call): ask that person at once."
 user-invocable: true
 argument-hint: "goal: <what must be true> / what was tried already: <each try + its exact error>"
 ---
@@ -14,6 +14,7 @@ argument-hint: "goal: <what must be true> / what was tried already: <each try + 
 goal: <what must be true at the end, the check that shows it, and any limit already set on the work>
 what was tried already:
 - <exact command or change> -> <exact error or output, copied, not retold>
+- /how-do-i "<your question>" -> <its answer, copied> (only if you asked it)
 ```
 
 Take them from `$ARGUMENTS`; fill gaps from this conversation. Include the paths, versions and environment the tries ran in: the helper sees nothing else.

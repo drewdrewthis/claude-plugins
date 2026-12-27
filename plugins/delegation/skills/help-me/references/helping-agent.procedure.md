@@ -20,7 +20,7 @@ You got a goal and what was tried. If a theory or a suggested direction slipped 
 
 ## Steps
 
-1. **Look up the known way.** All four, briefly: the library (`/procedures:what-do-i-know`), the justfile recipes (`just --list`), the tool's own docs or `--help`, the web. Reproduce the failure once, so you know the check can fail.
+1. **Look up the known way.** All four, briefly: our library (`/procedures:how-do-i` with the goal as one plain question; skip it when its answer is already in what was tried), the justfile recipes (`just --list`), the tool's own docs or `--help`, the web. Reproduce the failure once, so you know the check can fail.
 2. **List every other way** to reach the goal, numbered. List them all; the helper limit caps what you run, not what you list. Different mechanisms (other tool, other layer, avoid the need, undo what caused it), not the same command with another flag. Mark each: `tried already` | `untried` | `needs a person`. The known way from step 1 goes first. Put the likeliest and cheapest next.
 3. **Swarm, one pass: each untried way once, 5 at a time, 15 helpers at most.** Every untried way gets its own helper, the known way too: Agent tool, `subagent_type: "claude"` (not listed → any listed agent that can run commands), `model: "haiku"`, `run_in_background: false`, up to 5 calls in one message so they run in parallel. More ways → the next batch; the goal's own limit wins if it is lower. Stop after the batch in which a way works. Run memory-heavy ways (builds, full test suites, app stacks) one at a time. No Agent tool → return `SWARM NEEDED` with the list. Brief for each:
    - the goal, the ONE way to try, its own scratch folder, the check command;
