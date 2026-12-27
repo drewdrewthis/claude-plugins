@@ -186,7 +186,7 @@ END {
 }' 2>/dev/null | sort -t "$(printf '\t')" -k1,1gr -k2,2 | head -n "$MAX")" || true
 [ -n "$HITS" ] || exit 0
 
-echo "Related records (open with /what-do-i-know or grep -rl '^id: <id>' on the record roots):"
+echo "Related records (ask /how-do-i, or open one with grep -rl '^id: <id>' on the record roots):"
 printf '%s\n' "$HITS" | awk -F'\t' '{
     s = $3
     if (length(s) > 100) s = substr(s, 1, 97) "..."
