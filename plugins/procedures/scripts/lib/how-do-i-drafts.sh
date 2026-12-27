@@ -3,13 +3,15 @@
 # library: those are shared git checkouts, full of other people's unfinished
 # edits, and pushed by the next ordinary save. Source after lib/stores.sh.
 #
-#   <state>/how-do-i-drafts/records/procedures/<promise>.md   a new procedure
+#   <state>/how-do-i-drafts/records/procedures/<promise>.md   a plan for that one
+#                                      job. Not a procedure: nobody has done it yet.
+#                                      The folder keeps its name for older files.
 #   <state>/how-do-i-drafts/changes/<promise>.md              a proposed change; its
 #                                      `changes:` line names the procedure it is for
 #
 # The id is draft.<promise>, so it can clash with no record and no other helper.
-# Only how-do-i-ask.sh reads the folder as a store. A draft leaves it when
-# somebody moves it into the library and deletes the file.
+# Only how-do-i-ask.sh reads the folder as a store. A file leaves it when the
+# librarian has written up a plan that worked, or applied a change, and deletes it.
 
 HD_DIR="$(procedures_state_dir)/how-do-i-drafts"
 # The override renames the records folder of every store, this one included.
@@ -19,6 +21,8 @@ HD_NEW="${CODEX_RECORDS_DIR:-records}/procedures"
 HD_JOBS="$(procedures_state_dir)/how-do-i-helpers"
 # shellcheck disable=SC2034
 HD_MARK="> Not checked yet"
+# shellcheck disable=SC2034
+HD_PLAN_MARK="> Plan, not a procedure"
 
 # hd_stdin — the text on stdin. Nothing when that is a terminal, or a pipe that
 # stays open: a caller that forgot its text must get an error, not a hang.
@@ -28,7 +32,7 @@ hd_stdin() {
     printf '%s' "$text"
 }
 
-# hd_save <$HD_NEW|changes> <promise-id> — stdin becomes the draft.
+# hd_save <$HD_NEW|changes> <promise-id> — stdin becomes the plan or the change.
 # Written aside and renamed, so a reader never sees half a file.
 hd_save() (
     umask 077

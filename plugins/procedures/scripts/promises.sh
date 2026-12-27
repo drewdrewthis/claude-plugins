@@ -14,6 +14,7 @@
 #   promises.sh open <question> <records-json> <missing-json>   prints the new id
 #   promises.sh add [<last>]                  one event object on stdin; with <last>, only
 #                                             while that is still the promise's last (else 3)
+#   promises.sh last-result <draft-id>        how that plan last went, as JSON; nothing if untried
 #   promises.sh show <id>                     {id, open, close, filled, checked, last}
 #   promises.sh scrub                         stdin with secrets removed
 #
@@ -22,8 +23,10 @@
 #   started  id, time                                 (a helper began; an earlier
 #            filled no longer counts)
 #   filled   id, time, result, record, note           (stage two came back)
+#   delivered id, time, record                       (`wait` gave the asker that plan)
 #   close    id, time, result, proof, by              (by: asker | review; the
-#            review adds confirmed: the drafts whose steps it saw used)
+#            review adds confirmed: the plans and changes it saw used,
+#            tried: those the asker had by then, and why: what was different or failed)
 #   checked  id, time, result, why, by                (review could not tell)
 # Each also has a random `rev`, so two alike in the same second still differ.
 # The latest close of an id is the one that counts. A "worked" the review finds
@@ -101,18 +104,39 @@ cmd_open() { # <question> <records-json> <missing-json>
 # --- read ---
 
 # All promises as one array of {id, open, close, filled, checked}, last event of
-# each kind winning; `last` is the last one an agent or the review wrote. Broken
-# lines are dropped.
+# each kind winning; `last` is the last one an agent or the review wrote, and
+# `had` the plan `wait` had given the asker before the close. `nth` is the
+# close's place in the log: two events can share a second. Broken lines are dropped.
 state() {
     [ -f "$LOG" ] || { echo '[]'; return; }
     jq -Rn '[inputs | fromjson? | objects | select((.id | type) == "string" and (.event | type) == "string")]
-        | reduce .[] as $e ({}; .[$e.id] += {id: $e.id, ($e.event): $e}
-            | if $e.event == "started" then del(.[$e.id].filled) elif $e.event == "filled" then . else .[$e.id].last = $e end
+        | reduce to_entries[] as {key: $n, value: $e} ({}; .[$e.id] += {id: $e.id, ($e.event): $e}
+            | if $e.event == "started" then del(.[$e.id].filled) elif $e.event == "filled" or $e.event == "delivered" then . else .[$e.id].last = $e end
+            | if $e.event == "close" then .[$e.id] += {had: .[$e.id].delivered.record, nth: $n} else . end
             | if $e.event == "checked" and .[$e.id].close.result == "worked" then del(.[$e.id].close) else . end)
         | [.[] | select(.open)] | sort_by(.open.time)' "$LOG"
 }
 
 cmd_show() { state | jq -ce --arg id "$1" '.[] | select(.id == $id)'; }
+
+# How a plan last went, as {result, by, text, id}; nothing when nobody tried it.
+# A result counts only when the plan had reached that asker before it: its own
+# through `wait`, or an earlier one its answer used. The review checks that in
+# the transcript, and "worked" only when it saw the plan used. The text is
+# somebody else's and goes to another agent, so it comes out as one short line
+# without control or invisible characters, or double quotes to break out of.
+cmd_last_result() { # <draft-id>
+    state | jq -c --arg d "$1" '
+        def has($l): ($l // []) | index($d) != null;
+        def quotable: gsub("\u001b\\[[0-9;?]*[ -/]*[@-~]"; "") | gsub("[\\s\\p{Cc}]+"; " ") | gsub("\\p{Cf}"; "")
+            | gsub("\""; "\u0027") | gsub("^ +| +$"; "") | if length > 200 then .[:200] + "..." else . end;
+        map(select(.close) | select(
+            if .close.by != "review" then has(.open.records) or .had == $d
+            elif .close.result == "did not work" then has(.close.tried // .open.records)
+            else has(.close.confirmed) end))
+        | sort_by(.nth) | last // empty
+        | {result: .close.result, by: .close.by, text: (.close.why // .close.proof // "" | quotable), id}'
+}
 
 cmd_list() {
     state | jq -r '
@@ -172,7 +196,15 @@ cmd_wait() { # <id>
     local result rec
     result="$(jq -r .result <<<"$f")"; rec="$(jq -r '.record // empty' <<<"$f")"
     case "$result" in
-        new|updated)
+        new)
+            jq -n --arg id "$id" --arg rec "$rec" '{event: "delivered", id: $id, record: $rec}' | add_event \
+                || echo "promises: could not log that you have this plan" >&2
+            printf 'Second answer for %s: a PLAN for this one job, not a procedure (%s). Nobody has done it yet.\n' "$id" "$rec"
+            printf 'Follow it: test each "Guess:" first, check that it is safe before you run it, and change it when reality differs.\n'
+            printf 'Do not write the procedure yourself: the librarian does that, after it worked. When it worked, close the question with the proof (use "changed" and say what differed, if you had to change the plan):\n'
+            printf "bash \"%s\" close %s worked <<'END_OF_PROOF'\n<what proves it>\nEND_OF_PROOF\n\n" "$SCRIPT_DIR/promises.sh" "$id"
+            hd_print "$rec" ;;
+        updated)
             printf 'Second answer for %s: %s, NOT CHECKED YET. Read it first, and check that it is safe and fits before you run it.\n\n' "$id" "$rec"
             hd_print "$rec" ;;
         nothing) printf 'Second answer for %s: the helpers found nothing. %s\n' "$id" "$(jq -r '.note // ""' <<<"$f")" ;;
@@ -188,6 +220,7 @@ case "$cmd" in
     summary) cmd_summary ;;
     close)   cmd_close "$@" ;;
     wait)    [ "$#" -eq 1 ] || die "wait needs one id" 2; cmd_wait "$1" ;;
+    last-result) [ "$#" -eq 1 ] || die "last-result needs one id" 2; cmd_last_result "$1" ;;
     show)    [ "$#" -eq 1 ] || die "show needs one id" 2; cmd_show "$1" ;;
     open)    [ "$#" -eq 3 ] || die "open needs question, records, missing" 2; cmd_open "$@" ;;
     add)     add_event "$@" ;;
