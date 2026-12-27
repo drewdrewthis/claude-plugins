@@ -14,7 +14,8 @@
 #
 # A helper's plan is confirmed by the job it was written for, or by a later
 # question answered from it, and only when a tool call shows its steps being run:
-# for its own job, after the plan came back. A proposed change is confirmed by
+# for its own job, after the plan came back. A failure from before that is not
+# held against the plan either. A proposed change is confirmed by
 # later questions only. Plans that worked are listed for the librarian to write
 # up, confirmed changes as ready to apply; nothing is written to a library here.
 #
@@ -44,7 +45,7 @@ while [ "$#" -gt 0 ]; do
             [[ "${2:-}" =~ ^[0-9]+$ ]] || { echo "how-do-i-review: $1 needs a number" >&2; exit 2; }
             [ "$1" = --limit ] && LIMIT="$2" || MIN_AGE="$2"
             shift 2 ;;
-        -h|--help) sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,26p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "how-do-i-review: unknown flag: $1" >&2; exit 2 ;;
     esac
 done
@@ -141,12 +142,15 @@ while IFS= read -r p; do
     if ! seen "$label" "$quote"; then
         record "$id" unclear "said \"$result\", but its quote is too short or not in a tool result"; continue
     fi
+    # The job's own plan answers only for what a tool showed after it came. The
+    # agent's words there may be about an earlier failure.
+    seen "TOOL RESULT" "$quote" "$WORK/after" || DRAFTS="$(grep -vxF -- "draft.$id" <<<"$DRAFTS")"
     CONFIRMED="[]"
     for d in $DRAFTS; do
         # A plan whose steps were changed on the way still got the job done.
         case "$result:$(hd_file "$d")" in worked:*|changed:"$HD_DIR/$HD_NEW"/*) ;; *) continue ;; esac
         from_file="$WORK/text"
-        if [ "$d" = "draft.$id" ]; then from_file="$WORK/after"; seen "$label" "$quote" "$from_file" || continue; fi
+        [ "$d" != "draft.$id" ] || from_file="$WORK/after"
         ran="$(jq -r --arg d "$d" '[.used[]? | objects | select(.id == $d).ran // "" | strings][0] // ""' <<<"$v" | squash | sed 's/^ //; s/ $//')"
         [ -n "$ran" ] || continue
         # A short command counts when it is the whole call.

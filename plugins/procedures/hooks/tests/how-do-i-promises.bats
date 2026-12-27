@@ -300,10 +300,11 @@ swap() { # <placeholder> — stdin with the placeholder replaced by $NEW
   ! grep -rq 'cup of tea' "$PROCEDURES_STATE_DIR/how-do-i-index" "$ROOT" || false
 }
 
-plan_for_tea() { # sets $id: a promise with a plan, and an answer that uses it
+unread_plan_for_tea() { # sets $id: a promise with a plan its asker has not fetched, and an answer that uses it
   id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
   tea_answer nothing
 }
+plan_for_tea() { unread_plan_for_tea; bash "$P" wait "$id" >/dev/null; }   # the asker has the plan
 tea_answer() { reply answer "$(printf '1. Boil water.\n\nSOURCES: draft.%s\nMISSING:\n- %s' "$id" "$1")"; }
 # No free memory for helpers: whether they were started shows in the output.
 ask_tea() { run env HOWDOI_MIN_FREE_MB=999999998 bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"; }
@@ -341,6 +342,29 @@ reviewed() { jq -n --arg id "$id" --argjson e "$1" '{event:"close",id:$id,by:"re
   reply review '{"result":"did not work","quote":"the new cup is full of tea","why":"w","fix":"use a pot"}'
   bash "$SCRIPTS/how-do-i-review.sh" --min-age 0; ask_tea
   [[ "$output" == *"failed last time (seen by the review)"*"use a pot"* ]]
+}
+
+@test "a result says nothing about a plan the asker did not have yet: never fetched, or fetched after the result" {
+  unread_plan_for_tea
+  for r in worked did-not-work changed; do
+    bash "$P" close "$id" "$r" "did it my own way"; ask_tea
+    [[ "$output" == *"nobody has proven"* && "$output" != *"my own way"* ]]
+  done
+  bash "$P" wait "$id"; ask_tea                            # fetched too late for that result
+  [[ "$output" == *"nobody has proven"* && "$output" != *"my own way"* ]]
+  bash "$P" close "$id" worked "tea is in the cup"; bash "$P" wait "$id"; ask_tea    # reading it again changes nothing
+  [[ "$output" == *"worked once"*"tea is in the cup"* ]]
+}
+
+@test "the review does not hold a failure from before the plan came against the plan, also when the agent repeats it later" {
+  plan_for_tea; transcript "$id" "error: no kettle here"; second_answer "$id"
+  jq -nc --arg c "promises.sh close $id did-not-work 'error: no kettle here'" '{type:"assistant",message:{role:"assistant",content:[{type:"tool_use",name:"Bash",input:{command:$c}}]}}' \
+    >> "$CLAUDE_CONFIG_DIR/projects/p/sess-1/subagents/agent-a.jsonl"
+  reply review '{"result":"did not work","quote":"error: no kettle here","why":"w","fix":"f"}'
+  run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
+  [[ "$output" == *"-> did not work"*"To fix"* && "$output" != *"draft.$id"* ]]
+  last | jq -e '.by=="review" and .tried==[]'; ask_tea
+  [[ "$output" == *"nobody has proven"* && "$output" != *"failed last time"* ]]
 }
 
 @test "a job that failed before its plan came back is not held against the plan, also after the review" {
@@ -806,12 +830,18 @@ remote() {
   grep -q 'plan' "$R/references/answer.prompt.md"; grep -q 'plan' "$R/references/review.prompt.md"
   grep -q 'For the librarian to write up' "$R/references/review.procedure.md"
   # Every skill, prompt and agent file of the plugin.
-  ! grep -rnEi --include='*.md' 'write it yourself|into one procedure|returned nothing \(procedure|no matching procedure found|retrospective noting' "$PL/skills" "$PL/agents" || false
+  ! grep -rnEi --include='*.md' 'write it yourself|into one procedure|returned nothing \(procedure|no matching procedure found|retrospective noting|for work that just succeeded \| \*\*`/update-records|^for a new draft' "$PL/skills" "$PL/agents" || false
   # Wherever writing a new procedure is offered, it says who may, and when.
-  for f in update-records/SKILL.md update-records/references/create-procedure.procedure.md evolve-procedure/SKILL.md; do
+  for f in update-records/SKILL.md update-records/references/create-procedure.procedure.md evolve-procedure/SKILL.md evolve-procedure/references/evolve.procedure.md; do
     grep -qE 'librarian.*after the work was done' "$PL/skills/$f" && grep -qE 'person (directly )?asks' "$PL/skills/$f" || { echo "$f"; false; }
   done
   sed -n 's/^description://p' "$PL/skills/update-records/SKILL.md" | grep -q 'only the librarian, after the work was done, or when a person directly asks.*work by the plan'
+}
+
+@test "the librarian may write a procedure from a plan that worked, from what was done, naming promise and session" {
+  tr -s ' \n' ' ' < "$SCRIPTS/../agents/librarian.md" > "$TMP/librarian"
+  grep -q 'new procedure from a plan that worked' "$TMP/librarian"
+  grep -q 'from what was really done, not from the plan.*promise id.*session id as the source' "$TMP/librarian"
 }
 
 @test "the review procedure first looks whether the librarian already wrote the procedure" {

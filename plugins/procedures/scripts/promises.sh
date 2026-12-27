@@ -23,9 +23,10 @@
 #   started  id, time                                 (a helper began; an earlier
 #            filled no longer counts)
 #   filled   id, time, result, record, note           (stage two came back)
+#   delivered id, time, record                       (`wait` gave the asker that plan)
 #   close    id, time, result, proof, by              (by: asker | review; the
 #            review adds confirmed: the plans and changes it saw used,
-#            tried: those the asker had, and why: what was different or failed)
+#            tried: those the asker had by then, and why: what was different or failed)
 #   checked  id, time, result, why, by                (review could not tell)
 # Each also has a random `rev`, so two alike in the same second still differ.
 # The latest close of an id is the one that counts. A "worked" the review finds
@@ -103,13 +104,15 @@ cmd_open() { # <question> <records-json> <missing-json>
 # --- read ---
 
 # All promises as one array of {id, open, close, filled, checked}, last event of
-# each kind winning; `last` is the last one an agent or the review wrote. Broken
-# lines are dropped.
+# each kind winning; `last` is the last one an agent or the review wrote, and
+# `had` the plan `wait` had given the asker before the close, by order in the
+# log: two events can share a second. Broken lines are dropped.
 state() {
     [ -f "$LOG" ] || { echo '[]'; return; }
     jq -Rn '[inputs | fromjson? | objects | select((.id | type) == "string" and (.event | type) == "string")]
         | reduce .[] as $e ({}; .[$e.id] += {id: $e.id, ($e.event): $e}
-            | if $e.event == "started" then del(.[$e.id].filled) elif $e.event == "filled" then . else .[$e.id].last = $e end
+            | if $e.event == "started" then del(.[$e.id].filled) elif $e.event == "filled" or $e.event == "delivered" then . else .[$e.id].last = $e end
+            | if $e.event == "close" then .[$e.id].had = .[$e.id].delivered.record else . end
             | if $e.event == "checked" and .[$e.id].close.result == "worked" then del(.[$e.id].close) else . end)
         | [.[] | select(.open)] | sort_by(.open.time)' "$LOG"
 }
@@ -117,8 +120,9 @@ state() {
 cmd_show() { state | jq -ce --arg id "$1" '.[] | select(.id == $id)'; }
 
 # How a plan last went, as {result, by, text, id}; nothing when nobody tried it.
-# The review counts when it saw that plan used, an asker when it had the plan:
-# its own once it came back, or an earlier one its answer used. The text is
+# A result counts only when the plan had reached that asker before it: its own
+# through `wait`, or an earlier one its answer used. The review checks that in
+# the transcript, and "worked" only when it saw the plan used. The text is
 # somebody else's and goes to another agent, so it comes out as one short line
 # without control or invisible characters, or double quotes to break out of.
 cmd_last_result() { # <draft-id>
@@ -127,7 +131,7 @@ cmd_last_result() { # <draft-id>
         def quotable: gsub("\u001b\\[[0-9;?]*[ -/]*[@-~]"; "") | gsub("[\\s\\p{Cc}]+"; " ") | gsub("\\p{Cf}"; "")
             | gsub("\""; "\u0027") | gsub("^ +| +$"; "") | if length > 200 then .[:200] + "..." else . end;
         map(select(.close) | select(
-            if .close.by != "review" then has(.open.records) or (.filled.record == $d and .close.time >= .filled.time)
+            if .close.by != "review" then has(.open.records) or .had == $d
             elif .close.result == "did not work" then has(.close.tried // .open.records)
             else has(.close.confirmed) end))
         | sort_by(.close.time) | last // empty
@@ -193,6 +197,8 @@ cmd_wait() { # <id>
     result="$(jq -r .result <<<"$f")"; rec="$(jq -r '.record // empty' <<<"$f")"
     case "$result" in
         new)
+            jq -n --arg id "$id" --arg rec "$rec" '{event: "delivered", id: $id, record: $rec}' | add_event \
+                || echo "promises: could not log that you have this plan" >&2
             printf 'Second answer for %s: a PLAN for this one job, not a procedure (%s). Nobody has done it yet.\n' "$id" "$rec"
             printf 'Follow it: test each "Guess:" first, check that it is safe before you run it, and change it when reality differs.\n'
             printf 'Do not write the procedure yourself: the librarian does that, after it worked. When it worked, close the question with the proof (use "changed" and say what differed, if you had to change the plan):\n'

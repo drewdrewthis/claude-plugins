@@ -36,8 +36,8 @@ reviewer catches it.>
 |---|---|---|
 | <path or id of each procedure consulted this turn> | <yes / no — what you did instead> | <what was wrong, stale, or costly, and whether it warrants a patch> |
 
-<If no procedure covered the work, say so — an uncovered success is the input
-for a new draft, not an empty section.>
+<If no procedure covered the work, say so — an uncovered success is what the
+librarian writes a new procedure from, not an empty section.>
 
 ## Claims and evidence
 
