@@ -105,14 +105,14 @@ cmd_open() { # <question> <records-json> <missing-json>
 
 # All promises as one array of {id, open, close, filled, checked}, last event of
 # each kind winning; `last` is the last one an agent or the review wrote, and
-# `had` the plan `wait` had given the asker before the close, by order in the
-# log: two events can share a second. Broken lines are dropped.
+# `had` the plan `wait` had given the asker before the close. `nth` is the
+# close's place in the log: two events can share a second. Broken lines are dropped.
 state() {
     [ -f "$LOG" ] || { echo '[]'; return; }
     jq -Rn '[inputs | fromjson? | objects | select((.id | type) == "string" and (.event | type) == "string")]
-        | reduce .[] as $e ({}; .[$e.id] += {id: $e.id, ($e.event): $e}
+        | reduce to_entries[] as {key: $n, value: $e} ({}; .[$e.id] += {id: $e.id, ($e.event): $e}
             | if $e.event == "started" then del(.[$e.id].filled) elif $e.event == "filled" or $e.event == "delivered" then . else .[$e.id].last = $e end
-            | if $e.event == "close" then .[$e.id].had = .[$e.id].delivered.record else . end
+            | if $e.event == "close" then .[$e.id] += {had: .[$e.id].delivered.record, nth: $n} else . end
             | if $e.event == "checked" and .[$e.id].close.result == "worked" then del(.[$e.id].close) else . end)
         | [.[] | select(.open)] | sort_by(.open.time)' "$LOG"
 }
@@ -134,7 +134,7 @@ cmd_last_result() { # <draft-id>
             if .close.by != "review" then has(.open.records) or .had == $d
             elif .close.result == "did not work" then has(.close.tried // .open.records)
             else has(.close.confirmed) end))
-        | sort_by(.close.time) | last // empty
+        | sort_by(.nth) | last // empty
         | {result: .close.result, by: .close.by, text: (.close.why // .close.proof // "" | quotable), id}'
 }
 

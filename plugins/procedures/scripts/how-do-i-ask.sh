@@ -134,6 +134,8 @@ else
     log_open "$RECORDS" "$MISSING"
     if [ "$MISSING" = "[]" ]; then
         echo "${NOTHING:-Nothing missing.}"
+        # Whether the other records cover the failed plan's part, only the asker can tell.
+        ! $FAILED || asks_fact || echo "But a plan used above failed last time. If you need its part, ask about that part alone: then helpers look for a new plan."
     elif asks_fact && jq -e 'all(startswith("gap:"))' <<<"$MISSING" >/dev/null; then
         echo "Nobody wrote that down. Do not guess it. Once you know it for sure, save it with /update-records."
     elif [ -n "$ID" ]; then

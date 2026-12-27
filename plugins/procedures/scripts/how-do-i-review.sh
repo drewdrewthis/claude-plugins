@@ -177,7 +177,7 @@ bash "$PROMISES" state | jq -r '.[] | select(.close.by == "review") | . as $p | 
 : > "$WORK/plans"; : > "$WORK/changes"
 sort -u "$WORK/confirmed" | while IFS=$'\t' read -r d id how session; do
     f="$(hd_file "$d")" || continue
-    case "$f" in "$HD_DIR"/changes/*) to="$WORK/changes" ;; *) to="$WORK/plans" ;; esac
+    case "$f" in "$HD_DIR/$HD_NEW"/*) to="$WORK/plans" ;; *) to="$WORK/changes" ;; esac
     printf -- '- %s (%s: %s in %s, session %s)\n' "$f" "$(sed -n 's/^# //p' "$f" | head -n 1)" "$how" "$id" "$session" >> "$to"
 done
 

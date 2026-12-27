@@ -404,10 +404,20 @@ reviewed() { jq -n --arg id "$id" --argjson e "$1" '{event:"close",id:$id,by:"re
   plan_for_tea; bash "$P" close "$id" did-not-work "the kettle is gone"
   reply select '[1,2]'; reply answer "$(printf 'Steps.\n\nSOURCES: proc.git.merge-pr, draft.%s\nMISSING:\n- nothing' "$id")"; ask_tea
   [[ "$output" == *"Nothing missing."* && "$output" != *"helpers are looking"* ]]
+  # the procedure may cover another part than the failed plan: say how to get a new plan for that part
+  [[ "$output" == *"But a plan used above failed last time"*"ask about that part alone"* ]]
+  tea_answer nothing; ask_tea; [[ "$output" == *"helpers are looking"* && "$output" != *"that part alone"* ]]
+}
+
+@test "of two results in the same second, the one logged last is how the plan last went" {
+  plan_for_tea; d="draft.$id"
+  for n in 1 2; do jq -n --arg n "$n" --arg d "$d" '{event:"open",id:("hdi-20260101-0000000" + $n),time:("2026-01-01T00:00:0" + $n + "Z"),asked:"tea?",records:[$d],missing:[]}' | bash "$P" add; done
+  for c in "2 worked" "1 did not work"; do jq -n --arg n "${c%% *}" --arg r "${c#* }" '{event:"close",id:("hdi-20260101-0000000" + $n),time:"2026-01-01T00:01:00Z",result:$r,proof:"p",by:"asker"}' | bash "$P" add; done
+  bash "$P" last-result "$d" | jq -e '.result=="did not work" and .id=="hdi-20260101-00000001"'
 }
 
 @test "a job that was done before its plan came back does not prove the plan" {
-  id="$(open_one 'tea?' '[]' '["new: tea"]')"; bash "$P" close "$id" worked "made it the old way"; sleep 1.1
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; bash "$P" close "$id" worked "made it the old way"
   reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
   reply answer "$(printf '1. Boil water.\n\nSOURCES: draft.%s\nMISSING:\n- nothing' "$id")"
   run bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"
@@ -579,6 +589,14 @@ second_answer() { # <id> — what `wait` printed, then the plan's first step run
   reply answer "$(printf '1. Boil water.\n\nSOURCES: draft.%s\nMISSING:\n- nothing' "$id")"
   run bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"
   [[ "$output" == *"worked once"*"the new cup is full of tea"* ]]
+}
+
+@test "a plan that worked is listed as a plan, also when the records folder is called changes" {
+  mv "$ROOT/records" "$ROOT/changes"; export CODEX_RECORDS_DIR=changes
+  plan_for_tea; transcript "$id" "no tea yet, still looking"; second_answer "$id"
+  reply review "$(jq -nc --arg id "draft.$id" '{result:"worked",quote:"the new cup is full of tea",used:[{id:$id,ran:"boil-water --now"}]}')"
+  run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
+  [[ "$output" == *"For the librarian to write up"*"$id.md"* && "$output" != *"Proposed changes that worked"* ]]
 }
 
 @test "a plan that failed is named as what to fix, and missing work is never sent off to be written as a procedure" {
