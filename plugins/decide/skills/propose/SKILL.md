@@ -36,6 +36,8 @@ Everything they need to say yes or no, nothing else. Follow the person's length 
 
 Give each fact and number a link or a file path they can open; "the log" is not enough. Links don't count toward the length. Write "not checked" where you did not check. Too long? Drop extra facts. Never drop "Not X, because …" or the biggest hole.
 
+Write it for someone who was not there while you worked. Use only words they have used themselves, or explain the word. One idea per proposal: with two, send the first and keep the second. Then let a fresh agent that knows nothing about the work read only the message and say in its own words what you propose and what you ask. If it gets that wrong or stops at a word, rewrite. You can't do this check yourself, because you know what you meant. For a small idea, reading it once with that eye is enough.
+
 Before you send it, read their message once more. Each worry and question in it needs an answer in yours. A good idea that skips the thing they were worried about loses to a plainer one that answers it.
 
 ## Then wait
@@ -55,9 +57,9 @@ The eight rules came from memory, there is no goal, no other way and no hole. Th
 Better (numbers and paths are made up; yours must be real and open):
 
 > **Goal:** agents stop breaking the rules you repeat most.
-> **I propose:** check only the 3 rules broken most. A script checks 2, a model 1.
-> **Example:** "PR is ready" while a test is red: the script sees the red test and sends the agent back.
+> **I propose:** start with one rule: nobody says "ready" while a test is red. A small script looks at the tests and sends the agent back.
+> **Example:** on Tuesday an agent said "ready" with two red tests. It would have been sent back.
 > **Why this one:** checking every rule flagged half of all turns (`logs/checker-run.md`). Doing nothing leaves about 40 breaks a day (`logs/breaks-per-day.csv`).
-> **Biggest hole:** rules outside the 3 still get broken unseen.
+> **Biggest hole:** all other rules still get broken unseen.
 > **Left out:** style and tone.
-> Shall I test it on 10 old turns?
+> Shall I try it on 10 old chats? You see how often it fires.
