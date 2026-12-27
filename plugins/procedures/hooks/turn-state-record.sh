@@ -6,20 +6,19 @@
 #
 # PostToolUse(Skill) fires when the Skill tool RETURNS, which is before the
 # skill's own body has finished acting. That ordering is deliberate: calling
-# Skill(what-do-i-know) marks the flag before its own pipeline run and any
+# Skill(how-do-i) marks the flag before its own pipeline run and any
 # subagent dispatch, so the gate does not deny the skill mid-execution.
 #
 # NAMESPACE-QUALIFIED NAMES TOO. The Skill tool passes tool_input.skill through
-# verbatim, and a namespaced invocation (Skill(procedures:what-do-i-know)) arrives as
+# verbatim, and a namespaced invocation (Skill(procedures:how-do-i)) arrives as
 # "<plugin>:<name>" rather than the bare name — so the case arms match both the
 # bare form AND this plugin's own "procedures:" prefix. Still not a bare
-# wildcard: an unrelated `evil:what-do-i-know` must not satisfy the invariant, so
-# only THIS plugin's namespace ("procedures") is accepted, not `*:what-do-i-know`.
+# wildcard: an unrelated `evil:how-do-i` must not satisfy the invariant, so
+# only THIS plugin's namespace ("procedures") is accepted, not `*:how-do-i`.
 #
 # PLUGIN ADAPTATION: owner-directed (dec.2026-11-26-agent-system-revamp-steps-3-6):
-# the am-i-done alias is removed; /how-do-i is back as a skill of its own, so a
-# lookup through it or through what-do-i-know marks the same KEY. The KEY names (how_do_i, am_i_done)
-# and the gate names stay — they are state and machinery, not skill names.
+# the am-i-done alias is removed. The KEY names (how_do_i, am_i_done) and the gate
+# names are state and machinery, not skill names.
 #
 # FAIL-OPEN: no jq, unparseable payload, unwritable state => exit 0 silently.
 # A failed record means a gate asks again, which is recoverable; a crash here
@@ -35,7 +34,7 @@ TOOL_NAME="$(printf '%s' "$INPUT" | jq -r '(.tool_name // .tool) // empty' 2>/de
 
 SKILL="$(printf '%s' "$INPUT" | jq -r '(.tool_input.skill // .input.skill) // empty' 2>/dev/null || true)"
 case "$SKILL" in
-    how-do-i|procedures:how-do-i|what-do-i-know|procedures:what-do-i-know) KEY="how_do_i" ;;
+    how-do-i|procedures:how-do-i) KEY="how_do_i" ;;
     adherence-check|procedures:adherence-check) KEY="am_i_done" ;;
     *) exit 0 ;;
 esac

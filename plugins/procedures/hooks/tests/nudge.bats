@@ -11,7 +11,7 @@
 bats_require_minimum_version 1.5.0
 load helpers/common
 
-REMINDER="Available: /how-do-i (how to do something: ask before you act), /what-do-i-know (facts and past decisions), /adherence-check (finished-work review)."
+REMINDER="Available: /how-do-i (how to do something, a fact or a past decision: ask before you act), /adherence-check (finished-work review)."
 
 setup() {
   clear_gate_switches
@@ -56,7 +56,7 @@ prompt_json() { jq -nc --arg p "$1" '{session_id:"s1", hook_event_name:"UserProm
   run --separate-stderr bash "$HOOK" <<<"$(prompt_json 'the telegram poller keeps getting 409 conflicts')"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$REMINDER" ]
-  [[ "${lines[1]}" == "Related records (open with"* ]]
+  [[ "${lines[1]}" == "Related records (ask /how-do-i, or open one with grep -rl"* ]]
   [ "${lines[2]}" = "  sol.telegram-poller-conflict — Two telegram pollers on one bot token return 409 conflicts; kill the orphan." ]
   [ "${#lines[@]}" -eq 3 ]
 }

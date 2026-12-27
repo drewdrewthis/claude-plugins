@@ -66,9 +66,9 @@ assistant_tool() {
 
 # ---------- turn-state-record ----------
 
-@test "record: an evil:what-do-i-know look-alike does NOT satisfy the invariant" {
+@test "record: an evil:how-do-i look-alike does NOT satisfy the invariant" {
   start_turn
-  printf '{"session_id":"%s","tool_name":"Skill","tool_input":{"skill":"evil:what-do-i-know"}}' "$SID" \
+  printf '{"session_id":"%s","tool_name":"Skill","tool_input":{"skill":"evil:how-do-i"}}' "$SID" \
     | bash "$HOOKS/turn-state-record.sh"
   run bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
   [[ "$output" == *"deny"* ]]
@@ -76,7 +76,7 @@ assistant_tool() {
 
 @test "record: the legacy {tool,input} payload shape still marks the flag" {
   start_turn
-  printf '{"session_id":"%s","tool":"Skill","input":{"skill":"what-do-i-know"}}' "$SID" \
+  printf '{"session_id":"%s","tool":"Skill","input":{"skill":"how-do-i"}}' "$SID" \
     | bash "$HOOKS/turn-state-record.sh"
   run bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
   [ -z "$output" ]
@@ -89,9 +89,9 @@ assistant_tool() {
   [[ "$output" == *"deny"* ]]
 }
 
-@test "record: namespaced procedures:what-do-i-know stamps the how_do_i marker" {
+@test "record: namespaced procedures:how-do-i stamps the how_do_i marker" {
   start_turn
-  ran_skill "procedures:what-do-i-know"
+  ran_skill "procedures:how-do-i"
   run bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
   [ -z "$output" ]
 }
@@ -152,12 +152,8 @@ assistant_tool() {
   # argues with the invariant instead of clearing it. Pin the reason, not just
   # the instruction, or a later trim quietly restores the bare version.
   [[ "$output" == *"does not carry over"* ]]
-  # The bounded-retrieval clause, post one-query redesign: the old "pass is
-  # bounded — 3-4 Bash calls" wording contradicted the guard's one-call budget,
-  # so the message now states the tighter bound directly ("exactly one query",
-  # which scout-retrieval.bats also pins on this gate). Same semantic, pinned
-  # where it now lives.
-  [[ "$output" == *"there is exactly one query"* ]]
+  # The call form: how-do-i takes one plain question, not a goal and a term list.
+  [[ "$output" == *"one plain question"* ]]
 }
 
 @test "how-do-i-gate: headless sdk-cli sessions (librarian drain) are never gated" {
@@ -173,7 +169,7 @@ assistant_tool() {
   # actually honoured a stale flag, and both the message test above and the
   # same-turn release test below would still pass.
   start_turn
-  ran_skill what-do-i-know
+  ran_skill how-do-i
   run env CLAUDE_CODE_AGENT=technician bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
   [ -z "$output" ]
 
@@ -185,13 +181,6 @@ assistant_tool() {
 @test "how-do-i-gate: allows once Skill(procedures:how-do-i) has run" {
   start_turn
   ran_skill procedures:how-do-i
-  run env CLAUDE_CODE_AGENT=technician bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
-  [ -z "$output" ]
-}
-
-@test "how-do-i-gate: allows once Skill(what-do-i-know) has run" {
-  start_turn
-  ran_skill what-do-i-know
   run env CLAUDE_CODE_AGENT=technician bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
   [ -z "$output" ]
 }
@@ -435,8 +424,8 @@ assistant_tool() {
 # ---------- #28: the message must name a form that RESOLVES ----------
 #
 # Shipped in a plugin, the invocable names are plugin-scoped
-# (Skill(procedures:what-do-i-know)). A gate that DENIES while naming a bare
-# `Skill(what-do-i-know)` sends the agent after a skill it cannot call: deny, retry,
+# (Skill(procedures:how-do-i)). A gate that DENIES while naming a bare
+# `Skill(how-do-i)` sends the agent after a skill it cannot call: deny, retry,
 # deny — a hard wedge with no exit. turn-state-record.sh already accepts both
 # forms, so recognition was never the gap; only the messages were.
 
@@ -453,9 +442,11 @@ headless_plugin() {
 @test "how-do-i-gate: the deny names the plugin-scoped skill, not a bare name" {
   start_turn
   run env CLAUDE_CODE_AGENT=technician bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
-  [[ "$output" == *"Skill(procedures:what-do-i-know)"* ]] \
+  [[ "$output" == *"Skill(procedures:how-do-i)"* ]] \
     || { echo "deny does not name the resolvable form: $output"; false; }
-  [[ "$output" != *"Skill(what-do-i-know)"* ]] \
+  [[ "$output" == *"one plain question"* && "$output" != *"TERMS"* ]] \
+    || { echo "deny asks for another call form than the skill takes: $output"; false; }
+  [[ "$output" != *"Skill(how-do-i)"* ]] \
     || { echo "deny still names the bare, unresolvable form: $output"; false; }
 }
 
@@ -474,7 +465,7 @@ headless_plugin() {
   # The message may name only one form, but it must never name a form that
   # fails to satisfy. Both are accepted, so naming the scoped one is safe.
   local form
-  for form in what-do-i-know procedures:what-do-i-know; do
+  for form in how-do-i procedures:how-do-i; do
     start_turn
     ran_skill "$form"
     run env CLAUDE_CODE_AGENT=technician bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
@@ -611,8 +602,7 @@ headless_plugin() {
 }
 
 # PLUGIN ADAPTATION: owner-directed (dec.2026-11-26-agent-system-revamp-steps-3-6):
-# the am-i-done skill alias is removed, so its name marks nothing. how-do-i is
-# back as a skill of its own and does satisfy its gate (tested above).
+# the am-i-done skill alias is removed, so its name marks nothing.
 @test "record: the removed am-i-done alias marks nothing, bare or namespaced" {
   local form
   for form in am-i-done procedures:am-i-done; do
@@ -623,4 +613,18 @@ headless_plugin() {
     run env CLAUDE_CODE_AGENT=technician bash -c "echo '$STOP' | bash '$HOOKS/am-i-done-gate.sh'"
     [[ "$output" == *"AM-I-DONE"* ]] || { echo "Skill($form) still satisfies the am-i-done gate"; false; }
   done
+}
+
+# /how-do-i took the place of what-do-i-know, so the old name opens nothing.
+@test "record: the removed what-do-i-know marks nothing, and naming it is no compliance dispatch" {
+  local form P
+  for form in what-do-i-know procedures:what-do-i-know; do
+    start_turn
+    ran_skill "$form"
+    run env CLAUDE_CODE_AGENT=technician bash -c "echo '$PAYLOAD_EDIT' | bash '$HOOKS/how-do-i-gate.sh'"
+    [[ "$output" == *"HOW-DO-I-GATE"* ]] || { echo "Skill($form) still satisfies the how-do-i gate"; false; }
+  done
+  P="{\"session_id\":\"$SID\",\"tool_name\":\"Agent\",\"tool_input\":{\"description\":\"what-do-i-know lookup\"}}"
+  run env CLAUDE_CODE_AGENT=technician bash -c "echo '$P' | bash '$HOOKS/how-do-i-gate.sh'"
+  [[ "$output" == *"HOW-DO-I-GATE"* ]]
 }
