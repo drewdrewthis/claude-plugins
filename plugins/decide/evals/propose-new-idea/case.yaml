@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: propose-new-idea
+context:
+  scaffold_script: fixture.sh

@@ -457,7 +457,13 @@ only the genuinely irreversible, ruin-class, or values-laden minority.
 |---|---|
 | `hooks/decision-ask-guard.sh` | PreToolUse (`mcp__plugin_discord_discord__reply`, Discord reply tool only) hook: denies a Discord reply that asks the owner to decide when any item is not marked one-way-door or values-laden with a recommendation, and points at `/decide:decide`. Deny, not ask, so unattended sessions never stall; fails open (bad JSON, no `jq`, no `python3`) |
 
-The skill is vendored from `orchard-codex@develop-sweatshop` (`skills/decide`,
+`/decide:propose` — turn an idea into a proposal a person can say yes or no to:
+think first (goal, what is known, a few ways compared, attack the favourite, one
+critic on another model for a big one), then a short message with an example, the
+way that lost, the biggest hole and one question. Nothing is built before the yes.
+Use `/decide` for a call you can make and undo yourself.
+
+The `/decide` skill is vendored from `orchard-codex@develop-sweatshop` (`skills/decide`,
 including its `EVOLUTION.md`); the hook is covered by a bats suite:
 
 ```
