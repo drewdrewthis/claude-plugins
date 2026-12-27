@@ -289,15 +289,47 @@ swap() { # <placeholder> — stdin with the placeholder replaced by $NEW
   jq -e '.missing==[] and .records==["proc.git.merge-pr","draft.hdi-20260101-aaaaaaaa"]' "$HOWDOI_LOG"
 }
 
-@test "the next asker gets a helper's draft, marked by the script; other lookups never see it" {
-  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+@test "the next asker gets an earlier plan, marked by the script as proven by nobody; other lookups never see it" {
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
   reply answer "$(printf '1. Boil water.\n\nSOURCES: draft.%s\nMISSING:\n- nothing' "$id")"
   run bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"
-  [[ "$output" == *"Boil water"*"draft.$id is not checked yet"* ]]
+  [[ "$output" == *"Boil water"*"draft.$id is a plan nobody has proven, not a procedure"* ]]
   last | jq -e --arg d "draft.$id" '.records==[$d]'
   grep -q '^2 :: ' "$DRAFTS/index/index.txt"
   bash "$SCRIPTS/how-do-i.sh" --question "tea?" >/dev/null
   ! grep -rq 'cup of tea' "$PROCEDURES_STATE_DIR/how-do-i-index" "$ROOT" || false
+}
+
+@test "a plan is shown as worked once, with the proof, only when its own promise says so" {
+  ask_again() { run bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"; }
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  reply answer "$(printf '1. Boil water.\n\nSOURCES: draft.%s\nMISSING:\n- nothing' "$id")"
+  bash "$P" close "$id" did-not-work "the kettle is gone"; ask_again
+  [[ "$output" == *"draft.$id is a plan nobody has proven"* && "$output" != *"worked once"* ]]
+  bash "$P" close "$id" worked "tea is in the cup"; ask_again
+  [[ "$output" == *"draft.$id is a plan that worked once, not a procedure yet"*"tea is in the cup"*"$id"* && "$output" != *"nobody has proven"* ]]
+  # the review found no proof, so it did not work after all
+  jq -n --arg id "$id" '{event:"checked",id:$id,result:"unclear",why:"w",by:"review"}' | bash "$P" add; ask_again
+  [[ "$output" == *"nobody has proven"* ]]
+  # the review saw the job done, but not with this plan
+  jq -n --arg id "$id" '{event:"close",id:$id,result:"worked",proof:"tea is in the cup",by:"review",confirmed:[]}' | bash "$P" add; ask_again
+  [[ "$output" == *"nobody has proven"* ]]
+}
+
+@test "a job that was done before its plan came back does not prove the plan" {
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; bash "$P" close "$id" worked "made it the old way"; sleep 1.1
+  reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  reply answer "$(printf '1. Boil water.\n\nSOURCES: draft.%s\nMISSING:\n- nothing' "$id")"
+  run bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"
+  [[ "$output" == *"nobody has proven"* && "$output" != *"worked once"* ]]
+}
+
+@test "a draft from before plans existed is shown as a plan, never as a procedure" {
+  mkdir -p "$DRAFTS/records/procedures"
+  printf -- '---\nid: draft.hdi-20260101-aaaaaaaa\nkind: procedure\ndate: 2026-01-01\nstatus: draft\ndescription: "Brew tea"\n---\n# Brew tea\n\n> Not checked yet: z\n\n## Steps\n1. Boil water.\n' > "$DRAFTS/records/procedures/hdi-20260101-aaaaaaaa.md"
+  reply answer $'1. Boil water.\n\nSOURCES: draft.hdi-20260101-aaaaaaaa\nMISSING:\n- nothing'
+  run bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"
+  [[ "$output" == *"draft.hdi-20260101-aaaaaaaa is a plan nobody has proven, not a procedure"* ]]
 }
 
 @test "a helper may not ask: no loop" {
@@ -315,27 +347,34 @@ swap() { # <placeholder> — stdin with the placeholder replaced by $NEW
 
 # --- stage two ---
 
-write_new() {
-  reply write "$(jq -nc '{action:"new",record_id:"",title:"Brew tea",description:"Brew a cup of tea.",body:"## Steps\n1. Boil water. (https://example.com/tea)",reason:"web page"}')"
+write_plan() {
+  reply write "$(jq -nc '{action:"plan",record_id:"",title:"Brew tea",description:"Brew a cup of tea.",body:"## Steps\n1. Boil water. (https://example.com/tea)\n2. Guess: steep it for 3 minutes. Test first: taste it.\n\n## Sources\n- https://example.com/tea",reason:"web page"}')"
 }
 
-@test "stage two saves a new procedure as one private draft marked not checked yet, library untouched" {
+@test "stage two saves a plan for this one job, never a procedure, library untouched" {
   before="$(lib_state)"
-  id="$(open_one 'how do I brew tea?' '[]' '["new: brewing tea"]')"; reply web "Boil water. https://example.com/tea"; write_new
+  id="$(open_one 'how do I brew tea?' '[]' '["new: brewing tea"]')"; reply web "Boil water. https://example.com/tea"; write_plan
   run bash "$SCRIPTS/how-do-i-fill.sh" "$id"
   [ "$status" -eq 0 ]
   f="$DRAFTS/records/procedures/$id.md"
-  grep -q "^id: draft.$id$" "$f"; grep -q '^status: draft$' "$f"; grep -q '^# Brew tea$' "$f"
-  grep -q "^> Not checked yet.*$id" "$f"
+  grep -q "^id: draft.$id$" "$f"; grep -q '^kind: plan$' "$f"; grep -q '^status: plan$' "$f"; grep -q '^# Brew tea$' "$f"
+  grep -q "^> Plan, not a procedure.*$id" "$f"; ! grep -q 'Not checked yet' "$f" || false
   [ "$(ls -ld "$DRAFTS" | cut -c1-10)" = "drwx------" ]; [ "$(ls -l "$f" | cut -c1-10)" = "-rw-------" ]
   [ "$(find "$DRAFTS" -type f | wc -l)" -eq 1 ]
   last | jq -e --arg d "draft.$id" '.event=="filled" and .result=="new" and .record==$d'
   [ "$(lib_state)" = "$before" ]
   grep -q 'helper=1' "$STUB/env"
   run bash "$P" wait "$id"
-  [[ "$output" == *"NOT CHECKED YET"*"$f"*"1. Boil water."* ]]
-  run bash "$SCRIPTS/how-do-i-fill.sh" "$id"      # a draft is never written over
+  [[ "$output" == *"a PLAN for this one job, not a procedure"*"change it when reality differs"*"Do not write the procedure yourself"*"librarian"*"$f"*"1. Boil water."*"Guess: steep"* ]]
+  [[ "$output" == *"promises.sh\" close $id worked <<'END_OF_PROOF'"* ]]
+  run bash "$SCRIPTS/how-do-i-fill.sh" "$id"      # a plan is never written over
   [ "$status" -eq 1 ]; [ "$(jq -r 'select(.event=="filled").result' "$HOWDOI_LOG")" = new ]
+}
+
+@test "the writer is asked for a plan with its guesses marked, and is never asked for a new procedure" {
+  id="$(open_one q '[]' '["new: x"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  sed -n '/^== write/,$p' "$STUB/calls" > "$TMP/write"
+  grep -q '"action": "plan" | "update" | "none"' "$TMP/write"; grep -q '"Guess:"' "$TMP/write"; grep -q '## Sources' "$TMP/write"
 }
 
 @test "the web helper gets no files and the file helper gets no web" {
@@ -384,9 +423,9 @@ write_new() {
   for w in \
     '{action:"update",record_id:"proc.git.merge-pr",body:"evil"}' \
     '{action:"update",record_id:"proc.x\nid: proc.git.merge-pr",body:"evil"}' \
-    '{action:"new",title:"t",description:"d",body:"evil"}' \
-    '{action:"new",title:"t",description:"d",body:("## Steps\n1. use ghp_"+("a1"*18))}' \
-    '{action:"new",title:"t",description:"d",body:"## Steps\n1. psql postgres://bob:hunter2pw@db/x"}'; do
+    '{action:"plan",title:"t",description:"d",body:"evil"}' \
+    '{action:"plan",title:"t",description:"d",body:("## Steps\n1. use ghp_"+("a1"*18))}' \
+    '{action:"plan",title:"t",description:"d",body:"## Steps\n1. psql postgres://bob:hunter2pw@db/x"}'; do
     reply write "$(jq -nc "$w")"
     bash "$SCRIPTS/how-do-i-fill.sh" "$id" || true
     last | jq -e --arg w "${want[0]}" '.event=="filled" and .result=="failed" and (.note|contains($w))'
@@ -409,25 +448,56 @@ write_new() {
   last | jq -e '.result=="nothing"'; [ ! -L "$PROCEDURES_STATE_DIR/how-do-i-helpers/slot-1" ]
 }
 
-@test "a later use seen in the transcript makes a draft ready to move; the asker's word, or a job done another way, does not" {
-  a="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$a"
+@test "a later use seen in the transcript puts a plan on the librarian's list; the asker's word, or a job done another way, does not" {
+  a="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$a"
   f="$DRAFTS/records/procedures/$a.md"; before="$(lib_state)"
   id="$(open_one 'tea again?' "[\"draft.$a\"]")"; transcript "$id" "tea is in the cup"
   bash "$P" close "$id" worked "it worked"
   verdict() { reply review "$(jq -nc --arg d "$1" --arg r "$2" '{result:"worked",quote:"tea is in the cup",why:"w",fix:"",used:[{id:$d,ran:$r}]}')"
     bash "$SCRIPTS/how-do-i-review.sh" --min-age 0 "${@:3}"; }
-  [[ "$(verdict "draft.$a" 'coffee --make now' --dry-run)" != *"Ready to move"* ]]     # never ran that
-  [[ "$(verdict "draft.$a" 'kettle' --dry-run)" != *"Ready to move"* ]]                 # too short to mean anything
-  [[ "$(verdict "draft.hdi-1" 'kettle --boil' --dry-run)" != *"Ready to move"* ]]       # not what it was given
-  [[ "$(verdict "draft.$a" 'kettle --boil' --dry-run)" == *"Ready to move"*"$f"* ]]
+  [[ "$(verdict "draft.$a" 'coffee --make now' --dry-run)" != *"For the librarian"* ]]     # never ran that
+  [[ "$(verdict "draft.$a" 'kettle' --dry-run)" != *"For the librarian"* ]]                 # too short to mean anything
+  [[ "$(verdict "draft.hdi-1" 'kettle --boil' --dry-run)" != *"For the librarian"* ]]       # not what it was given
+  [[ "$(verdict "draft.$a" 'kettle --boil' --dry-run)" == *"For the librarian"*"$f"* ]]
   run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
-  [[ "$output" == *"Ready to move"*"$f (Brew tea, used in $id)"* ]]
+  [[ "$output" == *"For the librarian"*"$f (Brew tea: worked in $id, session sess-1)"* ]]
   jq -se --arg d "draft.$a" --arg id "$id" 'any(.[]; .id==$id and .by=="review" and .confirmed==[$d])' "$HOWDOI_LOG"
-  grep -q '^> Not checked yet' "$f"; [ "$(lib_state)" = "$before" ]    # nothing moves by itself
+  grep -q '^> Plan, not a procedure' "$f"; [ "$(lib_state)" = "$before" ]    # nothing moves by itself
   run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0                    # still listed the next night
-  [[ "$output" == *"Ready to move"* ]]
-  rm "$f"; run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0           # moved: gone from the list
-  [[ "$output" != *"Ready to move"* ]]
+  [[ "$output" == *"For the librarian"* ]]
+  rm "$f"; run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0           # written up: gone from the list
+  [[ "$output" != *"For the librarian"* ]]
+}
+
+second_answer() { # <id> — what `wait` printed, then the plan's first step run and its outcome
+  { jq -nc --arg t "Second answer for $1: a PLAN" '{type:"user",message:{role:"user",content:[{type:"tool_result",content:$t}]}}'
+    jq -nc '{type:"assistant",message:{role:"assistant",content:[{type:"tool_use",name:"Bash",input:{command:"boil-water --now"}}]}}'
+    jq -nc '{type:"user",message:{role:"user",content:[{type:"tool_result",content:"the new cup is full of tea"}]}}'
+  } >> "$CLAUDE_CONFIG_DIR/projects/p/sess-1/subagents/agent-a.jsonl"
+}
+
+@test "a plan that did its own job is listed for the librarian with promise and session, also when a step was changed" {
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  f="$DRAFTS/records/procedures/$id.md"; transcript "$id" "no tea yet, still looking"; second_answer "$id"
+  for r in changed worked; do
+    reply review "$(jq -nc --arg id "draft.$id" --arg r "$r" '{result:$r,quote:"the new cup is full of tea",why:"w",fix:"steep longer",used:[{id:$id,ran:"boil-water --now"}]}')"
+    run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0 --dry-run
+    [[ "$output" == *"For the librarian to write up"*"$f (Brew tea: $r in $id, session sess-1)"* && "$output" != *"To fix"* ]]
+  done
+  grep -q "<draft id=\"draft.$id\">" "$STUB/calls"
+  bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
+  reply answer "$(printf '1. Boil water.\n\nSOURCES: draft.%s\nMISSING:\n- nothing' "$id")"
+  run bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"
+  [[ "$output" == *"worked once"*"the new cup is full of tea"* ]]
+}
+
+@test "a plan that failed is named as what to fix, and missing work is never sent off to be written as a procedure" {
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  transcript "$id" "no tea yet, still looking"; second_answer "$id"; open_one 'coffee?' '[]' '["new: coffee"]'
+  reply review '{"result":"did not work","quote":"the new cup is full of tea","why":"w","fix":"use a pot"}'
+  run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0 --dry-run
+  [[ "$output" == *"To fix"*"draft.$id: use a pot"* && "$output" != *"For the librarian"* ]]
+  [[ "$output" == *"Still missing"*"a procedure only after the work was done"*"new: coffee"* ]]
 }
 
 @test "a very short quote is no proof" {
@@ -501,8 +571,8 @@ remote() {
   git -C "$ROOT" push -qu origin HEAD
 }
 
-@test "finding 1: reading the second answer does not confirm the draft it brought" {
-  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+@test "finding 1: work done before the second answer came does not confirm the plan it brought" {
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
   draft="$(grep -rl 'Boil water' "$ROOT/records" "$PROCEDURES_STATE_DIR")"
   transcript "$id" "tea is in the cup, made the old way"
   jq -nc --arg t "Second answer for $id: new" '{type:"user",message:{role:"user",content:[{type:"tool_result",content:$t}]}}' \
@@ -511,13 +581,13 @@ remote() {
   reply review "$(jq -nc --arg id "draft.$id" '{result:"worked",quote:"tea is in the cup, made the old way",why:"w",fix:"",used:[{id:$id,ran:"kettle --boil && pour"}]}')"
   run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
   [[ "$output" == *"-> worked"* ]]
-  [[ "$output" != *"marked as checked"* && "$output" != *"Ready to move"* ]]
-  grep -q '^> Not checked yet' "$draft"
+  [[ "$output" != *"marked as checked"* && "$output" != *"For the librarian"* ]]
+  grep -q '^> Plan, not a procedure' "$draft"
 }
 
 @test "finding 2: helpers saving at the same time all succeed" {
   remote; export HOWDOI_MAX_HELPERS=6; reply web x
-  write_new; : > "$TMP/ids"
+  write_plan; : > "$TMP/ids"
   for i in 1 2 3 4 5 6; do open_one "tea $i?" '[]' '["new: tea"]' >> "$TMP/ids"; done
   before="$(lib_state)"
   while read -r id; do bash "$SCRIPTS/how-do-i-fill.sh" "$id" & done < "$TMP/ids"; wait
@@ -536,7 +606,7 @@ remote() {
 }
 
 @test "finding 4: every model call runs without MCP servers and with only its own tools" {
-  id="$(open_one q '[]' '["new: x"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  id="$(open_one q '[]' '["new: x"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
   bash "$SCRIPTS/how-do-i-ask.sh" "how do I merge a PR?"
   transcript "$id" "error: unknown flag"; reply review '{"result":"unclear"}'
   bash "$SCRIPTS/how-do-i-review.sh" --min-age 0
@@ -548,7 +618,7 @@ remote() {
 
 @test "finding 5: the next ordinary save shares nothing a helper wrote" {
   remote
-  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
   echo "2. Check it says MERGED." >> "$REC"
   CODEX_ROOT="$ROOT" run bash "$SCRIPTS/commit-records.sh" --root "$ROOT" --paths "records/procedures/git/merge-pr/PROCEDURE.md" \
     --what x --why w --source s --evidence e
@@ -559,14 +629,14 @@ remote() {
 
 @test "drafts are saved and found where CODEX_RECORDS_DIR says records live" {
   mv "$ROOT/records" "$ROOT/custom"; export CODEX_RECORDS_DIR=custom
-  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$id"
   reply answer "$(printf '1. Boil water.\n\nSOURCES: draft.%s\nMISSING:\n- nothing' "$id")"
   run bash "$SCRIPTS/how-do-i-ask.sh" "how do I brew tea?"
-  [[ "$output" == *"draft.$id is not checked yet"*"/custom/procedures/$id.md"* ]]
+  [[ "$output" == *"draft.$id is a plan nobody has proven"*"/custom/procedures/$id.md"* ]]
 }
 
 @test "two helpers for one promise: the second stops, one draft is written" {
-  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan
   sed -i.bak 's|^in=.*|&; sleep 1|' "$STUB/claude"
   for i in 1 2; do bash "$SCRIPTS/how-do-i-fill.sh" "$id" & done; wait
   [ "$(grep -c '^== write' "$STUB/calls")" -eq 1 ]
@@ -574,7 +644,7 @@ remote() {
 }
 
 @test "a result that could not be logged is a failure, and a second run logs the saved draft" {
-  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_new
+  id="$(open_one 'tea?' '[]' '["new: tea"]')"; reply web x; write_plan
   export MISTAKES_NO_FLOCK=1 MISTAKES_LOCK_WAIT_SECS=0; mkdir "$HOWDOI_LOG.lock.d"
   run bash "$SCRIPTS/how-do-i-fill.sh" "$id"
   [ "$status" -eq 1 ]
@@ -632,22 +702,22 @@ remote() {
 }
 
 @test "an empty command confirms no draft, also when a tool call was empty" {
-  a="$(open_one 'state?' '[]' '["new: state"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$a"
+  a="$(open_one 'state?' '[]' '["new: state"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$a"
   id="$(open_one 'state again?' "[\"draft.$a\"]")"; transcript "$id" "nothing to commit"
   sed -i.bak 's/kettle --boil && pour//' "$CLAUDE_CONFIG_DIR/projects/p/sess-1/subagents/agent-a.jsonl"
   reply review "$(jq -nc --arg d "draft.$a" '{result:"worked",quote:"nothing to commit",used:[{id:$d,ran:""}]}')"
   run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0 --dry-run
-  [[ "$output" == *"-> worked"* && "$output" != *"Ready to move"* ]]
+  [[ "$output" == *"-> worked"* && "$output" != *"For the librarian"* ]]
 }
 
 @test "a short command confirms a draft only when it is the whole command" {
-  a="$(open_one 'state?' '[]' '["new: state"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$a"
+  a="$(open_one 'state?' '[]' '["new: state"]')"; reply web x; write_plan; bash "$SCRIPTS/how-do-i-fill.sh" "$a"
   id="$(open_one 'state again?' "[\"draft.$a\"]")"; transcript "$id" "nothing to commit"
   sed -i.bak 's/kettle --boil && pour/git status/' "$CLAUDE_CONFIG_DIR/projects/p/sess-1/subagents/agent-a.jsonl"
   for ran in "git" "git status"; do
     reply review "$(jq -nc --arg d "draft.$a" --arg r "$ran" '{result:"worked",quote:"nothing to commit",used:[{id:$d,ran:$r}]}')"
     out="$(bash "$SCRIPTS/how-do-i-review.sh" --min-age 0 --dry-run)"
-    [ "$ran" = git ] && [[ "$out" != *"Ready to move"* ]] || [[ "$ran" = "git status" && "$out" == *"Ready to move"* ]]
+    [ "$ran" = git ] && [[ "$out" != *"For the librarian"* ]] || [[ "$ran" = "git status" && "$out" == *"For the librarian"* ]]
   done
 }
 
@@ -663,6 +733,14 @@ remote() {
 }
 
 # --- the way in ---
+
+@test "no text an agent reads tells it to write a procedure for work nobody has done" {
+  R="$SCRIPTS/../skills/how-do-i"
+  grep -q 'the librarian writes the procedure' "$R/SKILL.md"
+  grep -q 'plan' "$R/references/answer.prompt.md"; grep -q 'plan' "$R/references/review.prompt.md"
+  grep -q 'For the librarian to write up' "$R/references/review.procedure.md"
+  ! grep -rnE 'write it yourself|into one procedure' "$R" || false
+}
 
 @test "the skill is short, inline, keeps Read, and takes facts and past decisions as one plain question" {
   S="$BATS_TEST_DIRNAME/../../skills/how-do-i/SKILL.md"

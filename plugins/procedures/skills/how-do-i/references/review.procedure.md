@@ -11,13 +11,14 @@ The scripts are in `../../../scripts/`, seen from this file.
    ```
 
 2. Read two or three verdicts against their quote. If they hold up, run it again without `--dry-run`. It closes promises with the quote as proof. The model is asked again, so a verdict can differ.
-3. Work through **To fix**: patch each procedure with `/evolve-procedure`, using the reason given. For a draft (`draft.…`) that failed, correct its file or delete it.
-4. Work through **Ready to move into the library**: drafts that a later question was answered from, with their steps seen running and the outcome proven. Nobody else moves them. For each:
-   - Read the whole draft and its sources. Is it safe, right, and free of names, paths and secrets? One use proves that one case, not every line.
-   - A new procedure: write it with `/update-records procedure`. A change (its file has a `changes:` line): apply it with `/evolve-procedure` to the procedure it names. Leave the "Not checked yet" line out, and give the promise id as evidence.
-   - Then delete that one draft file. Until then the next asker gets the draft, still marked.
-5. Work through **Still missing**: `how-do-i-fill.sh <id>` sends helpers again; or write it yourself with `/update-records procedure` when you know the answer. A `gap:` is a fact or a past decision: helpers cannot write those, so save it with `/update-records` once you know it for sure.
+3. Work through **To fix**: patch each procedure with `/evolve-procedure`, using the reason given. For a plan or a proposed change (`draft.…`) that failed, delete its file.
+4. Work through **For the librarian to write up**: plans whose steps were seen running, with the outcome proven. You are the librarian here; the agent that did the work was told not to write it. For each:
+   - Read what was really done in the session it names, from the promise id on. Write that with `/update-records procedure`, not the plan: a guess that was wrong or never tested stays out.
+   - Name the promise id and the session as the evidence, so the procedure links the work it came from. Keep names, paths and secrets out. One use proves that one case, not every line.
+   - Then delete that one plan file. Until then the next asker gets the plan, marked as a plan.
+   - **Proposed changes that worked**: read the draft and its sources, apply it with `/evolve-procedure` to the procedure on its `changes:` line, give the promise id as evidence, and delete the draft.
+5. Work through **Still missing**: `how-do-i-fill.sh <id>` sends helpers again, for a plan. Never write a procedure for work nobody has done. A `gap:` is a fact or a past decision: helpers cannot write those, so save it with `/update-records` once you know it for sure.
 6. Look at `promises.sh summary`. A record that failed more than it worked goes first. One used often without failing is a candidate to become a script.
-7. Report: how many were reviewed, what was fixed, what was moved, what was written, what is still open and why.
+7. Report: how many were reviewed, what was fixed, what was written up, what is still open and why.
 
 A promise with no proof is noted as unclear, stays open and is not judged again until its agent closes it. Do not close it by guessing.

@@ -14,6 +14,7 @@
 #   promises.sh open <question> <records-json> <missing-json>   prints the new id
 #   promises.sh add [<last>]                  one event object on stdin; with <last>, only
 #                                             while that is still the promise's last (else 3)
+#   promises.sh proof <draft-id>              how that plan was seen to work; exit 1 if it was not
 #   promises.sh show <id>                     {id, open, close, filled, checked, last}
 #   promises.sh scrub                         stdin with secrets removed
 #
@@ -23,7 +24,7 @@
 #            filled no longer counts)
 #   filled   id, time, result, record, note           (stage two came back)
 #   close    id, time, result, proof, by              (by: asker | review; the
-#            review adds confirmed: the drafts whose steps it saw used)
+#            review adds confirmed: the plans and changes it saw used)
 #   checked  id, time, result, why, by                (review could not tell)
 # Each also has a random `rev`, so two alike in the same second still differ.
 # The latest close of an id is the one that counts. A "worked" the review finds
@@ -114,6 +115,15 @@ state() {
 
 cmd_show() { state | jq -ce --arg id "$1" '.[] | select(.id == $id)'; }
 
+# A plan is proven by the review, when it saw the plan's steps run, or by the
+# asker it was written for, unless that job was done before the plan came back.
+cmd_proof() { # <draft-id>
+    state | jq -re --arg d "$1" 'map(select(.close.result == "worked") | select(
+            if .close.by == "review" then .close.confirmed // [] | index($d)
+            else .filled.record == $d and .close.time >= .filled.time end))
+        | last // empty | "\"\(.close.proof | gsub("\\s+"; " "))\" (\(.id))"'
+}
+
 cmd_list() {
     state | jq -r '
         def age: (now - fromdateiso8601) as $s
@@ -172,7 +182,13 @@ cmd_wait() { # <id>
     local result rec
     result="$(jq -r .result <<<"$f")"; rec="$(jq -r '.record // empty' <<<"$f")"
     case "$result" in
-        new|updated)
+        new)
+            printf 'Second answer for %s: a PLAN for this one job, not a procedure (%s). Nobody has done it yet.\n' "$id" "$rec"
+            printf 'Follow it: test each "Guess:" first, check that it is safe before you run it, and change it when reality differs.\n'
+            printf 'Do not write the procedure yourself: the librarian does that, after it worked. When it worked, close the question with the proof (use "changed" and say what differed, if you had to change the plan):\n'
+            printf "bash \"%s\" close %s worked <<'END_OF_PROOF'\n<what proves it>\nEND_OF_PROOF\n\n" "$SCRIPT_DIR/promises.sh" "$id"
+            hd_print "$rec" ;;
+        updated)
             printf 'Second answer for %s: %s, NOT CHECKED YET. Read it first, and check that it is safe and fits before you run it.\n\n' "$id" "$rec"
             hd_print "$rec" ;;
         nothing) printf 'Second answer for %s: the helpers found nothing. %s\n' "$id" "$(jq -r '.note // ""' <<<"$f")" ;;
@@ -188,6 +204,7 @@ case "$cmd" in
     summary) cmd_summary ;;
     close)   cmd_close "$@" ;;
     wait)    [ "$#" -eq 1 ] || die "wait needs one id" 2; cmd_wait "$1" ;;
+    proof)   [ "$#" -eq 1 ] || die "proof needs one id" 2; cmd_proof "$1" ;;
     show)    [ "$#" -eq 1 ] || die "show needs one id" 2; cmd_show "$1" ;;
     open)    [ "$#" -eq 3 ] || die "open needs question, records, missing" 2; cmd_open "$@" ;;
     add)     add_event "$@" ;;

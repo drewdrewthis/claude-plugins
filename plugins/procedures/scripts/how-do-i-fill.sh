@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # how-do-i-fill.sh — stage two of /how-do-i: find what the library was missing
-# and save it as a draft marked "not checked yet".
+# and save it as a plan for that one job.
 #
 # Three model calls, one after the other:
 #   inside  reads the library, the asker's repo and past transcripts. No web.
 #   web     searches the web. No files; it never sees what inside found, and gets
 #           only the missing lines, with paths, links, addresses and ids cut out.
-#   write   no tools. Turns both notes into one procedure.
+#   write   no tools. Turns both notes into one plan, or one change to a procedure.
 # Files and web are never in one call, so a web page cannot talk a helper into
 # sending our files out. Only this script writes: it checks the reply first.
 #
 # It writes one file in the drafts folder and nothing in any library: no git, no
 # commit (lib/how-do-i-drafts.sh says why). A change to an existing procedure is a
-# separate draft that names it. Moving a draft into the library is a step for
-# somebody to take after the review (references/review.procedure.md).
+# separate draft that names it. A procedure is written by the librarian, after
+# the plan worked (references/review.procedure.md).
 #
 # Usage: how-do-i-fill.sh <promise-id>      (how-do-i-ask.sh starts it; runnable
 #                                            by hand for one that never started)
@@ -66,13 +66,13 @@ mkdir -p "$HD_JOBS"
 # promises.sh wait looks here to see it still runs.
 mistakes_locked "$HD_JOBS/lock" claim "$HD_JOBS/$ID" || { echo "how-do-i-fill: a helper for $ID is already running" >&2; exit 1; }
 trap 'rm -f "$HD_JOBS/$ID"' EXIT
-# Somebody may have used that draft already, so it is not written over. One whose
+# Somebody may have used that file already, so it is not written over. One whose
 # result never reached the log only gets that line.
 if DRAFT="$(hd_file "draft.$ID")"; then
     bash "$SCRIPT_DIR/promises.sh" show "$ID" | jq -e --arg d "draft.$ID" '.filled.record == $d' >/dev/null \
-        && { echo "how-do-i-fill: $ID already has a draft: $DRAFT" >&2; exit 1; }
+        && { echo "how-do-i-fill: $ID already has a plan or a change: $DRAFT" >&2; exit 1; }
     case "$DRAFT" in "$HD_DIR"/changes/*) RESULT=updated ;; *) RESULT=new ;; esac
-    finish "$RESULT" "Saved as a draft earlier." "draft.$ID"
+    finish "$RESULT" "Saved earlier." "draft.$ID"
 fi
 # From here an earlier try's result no longer counts, also when this one dies.
 jq -n --arg id "$ID" '{event: "started", id: $id}' | bash "$SCRIPT_DIR/promises.sh" add \
@@ -138,13 +138,13 @@ MAY_UPDATE="$(jq -r '.open.records[] | select(startswith("proc."))' <<<"$P")"
       "$ASKED" "${MAY_UPDATE:-none}" "${INSIDE:-nothing}" "${WEB:-nothing}"
 } | headless "$MODEL" "$WORK/write.json" "" || finish failed "the writer call failed"
 W="$(headless_json "$WORK/write.json")"
-[ -n "$W" ] || finish failed "the writer did not reply with a procedure"
+[ -n "$W" ] || finish failed "the writer did not reply with a plan"
 field() { jq -r --arg k "$1" '.[$k] // "" | tostring' <<<"$W"; }
 oneline() { field "$1" | tr '\n' ' ' | cut -c1-240 | sed 's/ *$//'; }
 
 ACTION="$(field action)"; BODY="$(field body)"; TITLE="$(oneline title)"
 [ "$ACTION" != "none" ] || finish nothing "$(oneline reason)"
-[ -n "$BODY" ] && [ "${#BODY}" -le 20000 ] || finish failed "the procedure text is empty or too long"
+[ -n "$BODY" ] && [ "${#BODY}" -le 20000 ] || finish failed "the text is empty or too long"
 printf '%s' "$W" | jq -r '.title, .description, .body' > "$WORK/check.md"
 LEAK="$(bash "$SCRIPT_DIR/check-sanitization.sh" --strict "$WORK/check.md")" \
     || finish failed "the text holds something that must not be stored: ${LEAK##*— }"
@@ -153,28 +153,32 @@ LEAK="$(bash "$SCRIPT_DIR/check-sanitization.sh" --strict "$WORK/check.md")" \
 
 case "$ACTION" in
     update)
-        KIND=changes; RESULT=updated; NOTE="Saved as a draft: a proposed change."; REC="$(field record_id)"
+        KIND=changes; RESULT=updated; NOTE="Saved a proposed change."; REC="$(field record_id)"
         [[ "$REC" =~ ^proc\.[A-Za-z0-9._-]+$ ]] && grep -qxF -- "$REC" <<<"$MAY_UPDATE" \
             || finish failed "the writer named a record the asker did not use: $(oneline record_id)"
-        CHANGES="changes: $REC"$'\n'; DESCRIPTION="Proposed change to $REC: $TITLE"; TITLE="$DESCRIPTION" ;;
-    new)
-        KIND="$HD_NEW"; RESULT=new; NOTE="Saved as a draft: a new procedure."; CHANGES=""; DESCRIPTION="$(oneline description)"
-        [[ "$BODY" == *"## Steps"* ]] || finish failed "the procedure has no steps" ;;
+        CHANGES="changes: $REC"$'\n'; DESCRIPTION="Proposed change to $REC: $TITLE"; TITLE="$DESCRIPTION"
+        TYPE=procedure; STATUS=draft
+        MARK="$HD_MARK: written by helpers for $ID from what they read. Read it first, and check that it is safe and fits before you run it." ;;
+    plan)
+        KIND="$HD_NEW"; RESULT=new; NOTE="Saved a plan for this job."; CHANGES=""; TYPE=plan; STATUS=plan
+        MARK="$HD_PLAN_MARK: written by helpers for $ID from what they read, before anyone did the job. Test each \"Guess:\" first, and check that it is safe and fits before you run it."
+        DESCRIPTION="$(oneline description)"
+        [[ "$BODY" == *"## Steps"* ]] || finish failed "the plan has no steps" ;;
     *) finish failed "unknown action from the writer" ;;
 esac
-[ -n "$TITLE" ] && [ -n "$DESCRIPTION" ] || finish failed "the procedure has no title or description"
+[ -n "$TITLE" ] && [ -n "$DESCRIPTION" ] || finish failed "the text has no title or description"
 
-hd_save "$KIND" "$ID" <<MD || finish failed "could not write the draft"
+hd_save "$KIND" "$ID" <<MD || finish failed "could not write the file"
 ---
 id: draft.$ID
-kind: procedure
+kind: $TYPE
 date: $(date -u +%Y-%m-%d)
-status: draft
+status: $STATUS
 ${CHANGES}description: $(jq -Rr '@json' <<<"$DESCRIPTION")
 ---
 # $TITLE
 
-$HD_MARK: written by helpers for $ID from what they read. Read it first, and check that it is safe and fits before you run it.
+$MARK
 
 $BODY
 MD

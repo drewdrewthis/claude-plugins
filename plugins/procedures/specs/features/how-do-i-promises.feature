@@ -4,8 +4,8 @@
 
 Feature: One plain question, the steps, and what is missing
   Every question is an open promise in an append-only log. What the library
-  lacks is looked for later and kept as a draft marked "Not checked yet",
-  outside the library, until somebody moves it in.
+  lacks is looked for later and kept as a plan for that one job, outside the
+  library. The librarian writes the procedure, after the work was done.
 
   # proves: "ask prints the answer, says nothing is missing, and gives the id and the close command", "the command in SKILL.md takes a question with an apostrophe and other shell characters", "nothing in a proof runs: the close commands in SKILL.md and in the answer log it as it is", "a question or a proof that is not there is a usage error, never a hang"
   @integration
@@ -27,18 +27,19 @@ Feature: One plain question, the steps, and what is missing
     Then it is told so at once, and at most two helpers at a time look for it
     And a helper cannot ask the library again
 
-  # proves: "stage two saves a new procedure as one private draft marked not checked yet, library untouched", "stage two never touches an existing procedure: the change is a separate file naming it", "finding 2: helpers saving at the same time all succeed", "finding 3: someone's unfinished edit in the same procedure is left alone", "finding 5: the next ordinary save shares nothing a helper wrote"
+  # proves: "stage two saves a plan for this one job, never a procedure, library untouched", "the writer is asked for a plan with its guesses marked, and is never asked for a new procedure", "no text an agent reads tells it to write a procedure for work nobody has done", "stage two never touches an existing procedure: the change is a separate file naming it", "finding 2: helpers saving at the same time all succeed", "finding 3: someone's unfinished edit in the same procedure is left alone", "finding 5: the next ordinary save shares nothing a helper wrote"
   @integration
-  Scenario: The second answer is a draft outside the library
+  Scenario: The second answer is a plan outside the library
     When the helpers find it
-    Then it is one marked file in the drafts folder, and no library file or commit changes
+    Then it is one file marked as a plan in the drafts folder, and no library file or commit changes
     And a change to an existing procedure is a separate file that names it
 
-  # proves: "the next asker gets a helper's draft, marked by the script; other lookups never see it", "a proposed change is shown marked with its procedure, counts as used, and is not asked for again"
+  # proves: "the next asker gets an earlier plan, marked by the script as proven by nobody; other lookups never see it", "a plan is shown as worked once, with the proof, only when its own promise says so", "a job that was done before its plan came back does not prove the plan", "a draft from before plans existed is shown as a plan, never as a procedure", "a proposed change is shown marked with its procedure, counts as used, and is not asked for again"
   @integration
-  Scenario: The next asker sees drafts, always marked
-    When somebody asks a question a draft or a proposed change is about
-    Then it is shown with "not checked yet", and other lookups do not see it
+  Scenario: The next asker sees plans, always marked
+    When somebody asks a question a plan or a proposed change is about
+    Then the plan is shown as proven by nobody, or as "worked once" with the proof
+    And the change is shown with "not checked yet", and other lookups see neither
 
   # proves: "finding 4: every model call runs without MCP servers and with only its own tools", "the web helper gets no files and the file helper gets no web", "what the web helper is sent holds no path, link, address, host or id, and not the question"
   @integration
@@ -51,7 +52,7 @@ Feature: One plain question, the steps, and what is missing
   @integration
   Scenario: Failures are said, not hidden
     When the lookup fails or the writer's reply is unsafe
-    Then the log says so and no draft is written
+    Then the log says so and nothing is saved
 
   # proves: "a helper that is killed does not leave the asker waiting", "wait says so when a retry stops before it has a result, and does not repeat the last try's"
   @integration
@@ -71,8 +72,8 @@ Feature: One plain question, the steps, and what is missing
     When an agent closed with "worked" and no tool result shows it
     Then the promise is open again
 
-  # proves: "a later use seen in the transcript makes a draft ready to move; the asker's word, or a job done another way, does not", "finding 1: reading the second answer does not confirm the draft it brought", "an empty command confirms no draft, also when a tool call was empty"
+  # proves: "a later use seen in the transcript puts a plan on the librarian's list; the asker's word, or a job done another way, does not", "a plan that did its own job is listed for the librarian with promise and session, also when a step was changed", "a plan that failed is named as what to fix, and missing work is never sent off to be written as a procedure", "finding 1: work done before the second answer came does not confirm the plan it brought", "an empty command confirms no draft, also when a tool call was empty"
   @integration
-  Scenario: A draft is ready to move
-    When a later asker was given the draft and the transcript shows its steps running and the outcome
-    Then the review lists it as ready to move into the library, and moves nothing
+  Scenario: A plan worked
+    When an asker was given the plan and the transcript then shows its steps running and the outcome
+    Then the review lists it for the librarian to write up, with the promise and session, and writes nothing

@@ -10,7 +10,7 @@
 # back by running `promises.sh wait <id>` in the background.
 #
 # Facts and past decisions ("why did we decide X") are answered the same way, but
-# start no helpers: those write procedures, and our own history is not on the web.
+# start no helpers: those plan a job, and our own history is not on the web.
 #
 # Usage: how-do-i-ask.sh <<'END_OF_QUESTION'     the question on stdin, where the
 #        <question>                              shell changes nothing in it
@@ -53,8 +53,8 @@ asks_fact() {
     return 1
 }
 
-# The library, plus the drafts as one more store. Those get an index of their
-# own: the usual one is shared with lookups that must not see drafts.
+# The library, plus the plans as one more store. Those get an index of their
+# own: the usual one is shared with lookups that must not see plans.
 SPEC="$(_stores_resolve_roots_spec)"
 INDEX=()
 [ ! -d "$HD_DIR/$HD_NEW" ] || { SPEC="$SPEC:$HD_DIR"; INDEX=(--index-dir "$HD_DIR/index"); }
@@ -87,11 +87,15 @@ else
         | if . == null then . else map(select(startswith("outdated:") and (startswith("outdated: proc.") | not) | not)) | .[:3] end' <<<"$OUT")"
 fi
 
-# Said by this script and not left to the model: which drafts were read, and the
+# Said by this script and not left to the model: which plans were read, and the
 # changes proposed for the procedures used. Those count as used records too, and
 # need somebody to try them, not a second proposal for the same procedure.
 NOTES="$(jq -r '.resolved_ids[]? | select(startswith("draft."))' <<<"$OUT" | while IFS= read -r d; do
-    printf '%s is not checked yet: read it first, and check that it is safe and fits before you run it. %s\n' "$d" "$(hd_file "$d")"
+    if proof="$(bash "$PROMISES" proof "$d")"; then
+        printf '%s is a plan that worked once, not a procedure yet. Proof: %s. Check that it is safe and fits your case before you run it. %s\n' "$d" "$proof" "$(hd_file "$d")"
+    else
+        printf '%s is a plan nobody has proven, not a procedure. Test its guesses first, and check that it is safe and fits before you run it. %s\n' "$d" "$(hd_file "$d")"
+    fi
 done)"
 while IFS= read -r rec; do
     for d in $(hd_changes "$rec"); do
@@ -123,7 +127,7 @@ else
         (umask 077; mkdir -p "${LOG_FILE%/*}"; $detach bash "$SCRIPT_DIR/how-do-i-fill.sh" "$ID" </dev/null >>"$LOG_FILE" 2>&1 &)
         cat <<TXT
 Something is missing, so helpers are looking now. Do not wait: carry on with what you have.
-To get the second answer, run this in the background (run_in_background: true):
+Their second answer is a plan for this job, or a proposed change to a procedure. To get it, run this in the background (run_in_background: true):
   bash "$PROMISES" wait $ID
 TXT
     fi

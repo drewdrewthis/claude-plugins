@@ -12,10 +12,11 @@
 # is noted as unclear: an open or failed one stays as it was, a "worked" one is
 # open again.
 #
-# A helper's draft is confirmed only by a later question that was answered from
-# it, and only when a tool call shows its steps being run: never by the promise
-# it was written for. Confirmed drafts are listed as ready to move into the
-# library; nothing is moved here.
+# A helper's plan is confirmed by the job it was written for, or by a later
+# question answered from it, and only when a tool call shows its steps being run:
+# for its own job, after the plan came back. A proposed change is confirmed by
+# later questions only. Plans that worked are listed for the librarian to write
+# up, confirmed changes as ready to apply; nothing is written to a library here.
 #
 # Usage: how-do-i-review.sh [--dry-run] [--limit N] [--min-age MINUTES]
 #   --dry-run   same reading, same verdicts, nothing written
@@ -73,7 +74,7 @@ excerpt() { # <id> <session>
           elif .type == "tool_result" then
               (.content | if type == "array" then map(.text? // "") | join("\n") else tostring end)
               # What the library said is not evidence that it works.
-              | (if test("You now owe one line|Second answer for hdi-|> Not checked yet") then "LIBRARY ANSWER: " else "TOOL RESULT: " end) + cut
+              | (if test("You now owe one line|Second answer for hdi-|> Not checked yet|> Plan, not a procedure") then "LIBRARY ANSWER: " else "TOOL RESULT: " end) + cut
           else empty end' > "$WORK/full"
     # Not a pipe into head: jq would die of SIGPIPE on every long session.
     head -c 60000 "$WORK/full" | bash "$PROMISES" scrub
@@ -81,11 +82,11 @@ excerpt() { # <id> <session>
 
 squash() { tr -s '[:space:]' ' '; }
 
-# seen <label, or "" for any> <quote> — is the quote really in a message with that
-# label? Every message starts with one, and its other lines are indented. Under
+# seen <label, or "" for any> <quote> [<file>] — is the quote really in a message
+# with that label? Every message starts with one, and its other lines are indented. Under
 # 12 characters ("ok", "exit 0") a quote proves nothing.
 seen() {
-    [ "${#2}" -ge 12 ] && awk -v t="$1" '/^[A-Z][A-Z ]*: / { on = (t == "" || index($0, t ": ") == 1) } on' "$WORK/text" \
+    [ "${#2}" -ge 12 ] && awk -v t="$1" '/^[A-Z][A-Z ]*: / { on = (t == "" || index($0, t ": ") == 1) } on' "${3:-$WORK/text}" \
         | squash | grep -F -- "$2" >/dev/null
 }
 
@@ -119,6 +120,10 @@ while IFS= read -r p; do
         record "$id" unclear "no transcript of that session shows this question"; continue
     fi
     DRAFTS="$(jq -r '.open.records[]? | select(test("^draft\\.hdi-[0-9a-f-]+$"))' <<<"$p")"
+    # The plan written for this very job counts from where the agent got it.
+    awk -v m="Second answer for $id: " 'index($0, m) { on = 1 } on' "$WORK/text" > "$WORK/after"
+    [ ! -s "$WORK/after" ] || [ ! -f "$HD_DIR/$HD_NEW/$id.md" ] || DRAFTS="${DRAFTS:+$DRAFTS
+}draft.$id"
     if ! { cat "$PROMPT"; jq -r '"\nQuestion: \(.open.asked)\nRecords used: \(.open.records | join(", "))\nThe agent said: \(.close // {} | "\(.result // "nothing") \(.proof // "")")\n"' <<<"$p"
            for d in $DRAFTS; do printf '<draft id="%s">\n' "$d"; hd_print "$d"; echo "</draft>"; done
            echo "<transcript>"; cat "$WORK/text"; echo "</transcript>"; } \
@@ -137,19 +142,25 @@ while IFS= read -r p; do
         record "$id" unclear "said \"$result\", but its quote is too short or not in a tool result"; continue
     fi
     CONFIRMED="[]"
-    [ "$result" != worked ] || for d in $DRAFTS; do
+    for d in $DRAFTS; do
+        # A plan whose steps were changed on the way still got the job done.
+        case "$result:$(hd_file "$d")" in worked:*|changed:"$HD_DIR/$HD_NEW"/*) ;; *) continue ;; esac
+        from_file="$WORK/text"
+        if [ "$d" = "draft.$id" ]; then from_file="$WORK/after"; seen "$label" "$quote" "$from_file" || continue; fi
         ran="$(jq -r --arg d "$d" '[.used[]? | objects | select(.id == $d).ran // "" | strings][0] // ""' <<<"$v" | squash | sed 's/^ //; s/ $//')"
         [ -n "$ran" ] || continue
         # A short command counts when it is the whole call.
-        seen "TOOL CALL" "$ran" || grep -qxF -- "TOOL CALL: $ran" "$WORK/text" || continue
+        seen "TOOL CALL" "$ran" "$from_file" || grep -qxF -- "TOOL CALL: $ran" "$from_file" || continue
         CONFIRMED="$(jq -c --arg d "$d" '. + [$d]' <<<"$CONFIRMED")"
     done
     save "$(jq -n --arg id "$id" --arg r "$result" --arg p "$quote" --argjson c "$CONFIRMED" \
         '{event: "close", id: $id, result: $r, proof: $p, by: "review", confirmed: $c}')" || continue
-    jq -r --arg id "$id" '.[] | "\(.)\t\($id)"' <<<"$CONFIRMED" >> "$WORK/confirmed"
+    jq -r --argjson c "$CONFIRMED" --arg r "$result" '. as $p | $c[] | [., $p.id, $r, ($p.open.session // "unknown")] | @tsv' <<<"$p" >> "$WORK/confirmed"
     printf '%s  %s -> %s: "%s"\n' "$id" "$NOW" "$result" "$quote"
-    [ "$result" = worked ] || jq -r --arg fix "${fix:-$why}" '.id as $id
-        | ((.open.records // []) | if length == 0 then ["(no record used)"] else . end)
+    # A plan that got there with changes is written up, not fixed.
+    [ "$result" = worked ] || jq -r --arg fix "${fix:-$why}" --arg drafts "$DRAFTS" --argjson c "$CONFIRMED" '.id as $id
+        | ((.open.records // []) + ($drafts | split("\n")) | unique - $c
+            | if length > 0 then . elif $c == [] then ["(no record used)"] else empty end)
         | "- \(join(", ")): \($fix) (\($id))"' <<<"$p" >> "$WORK/fix"
 done < <(bash "$PROMISES" state | jq -c --argjson n "$LIMIT" --argjson age "$MIN_AGE" '
     map(select((now - (.open.time | fromdateiso8601)) >= $age * 60)
@@ -157,15 +168,18 @@ done < <(bash "$PROMISES" state | jq -c --argjson n "$LIMIT" --argjson age "$MIN
     | sort_by(if .close | not then 0 elif .close.result != "worked" then 1 else 2 end)[:$n][]')
 
 # Also those confirmed on earlier nights, as long as their file is still there.
-bash "$PROMISES" state | jq -r '.[] | select(.close.by == "review") | .id as $id | .close.confirmed[]? | "\(.)\t\($id)"' >> "$WORK/confirmed"
-sort -u "$WORK/confirmed" | while IFS=$'\t' read -r d id; do
+bash "$PROMISES" state | jq -r '.[] | select(.close.by == "review") | . as $p | .close.confirmed[]? | [., $p.id, $p.close.result, ($p.open.session // "unknown")] | @tsv' >> "$WORK/confirmed"
+: > "$WORK/plans"; : > "$WORK/changes"
+sort -u "$WORK/confirmed" | while IFS=$'\t' read -r d id how session; do
     f="$(hd_file "$d")" || continue
-    printf -- '- %s (%s, used in %s)\n' "$f" "$(sed -n 's/^# //p' "$f" | head -n 1)" "$id"
-done > "$WORK/ready"
+    case "$f" in "$HD_DIR"/changes/*) to="$WORK/changes" ;; *) to="$WORK/plans" ;; esac
+    printf -- '- %s (%s: %s in %s, session %s)\n' "$f" "$(sed -n 's/^# //p' "$f" | head -n 1)" "$how" "$id" "$session" >> "$to"
+done
 
 section() { [ ! -s "$2" ] || { printf '\n%s\n' "$1"; cat "$2"; }; }
-section "Ready to move into the library (/update-records procedure, or /evolve-procedure for a change; then delete the draft):" "$WORK/ready"
+section "For the librarian to write up (/update-records procedure, from what was really done in that session; then delete the plan):" "$WORK/plans"
+section "Proposed changes that worked (/evolve-procedure; then delete the draft):" "$WORK/changes"
 section "To fix (/evolve-procedure):" "$WORK/fix"
-section "Still missing (/update-records procedure, or how-do-i-fill.sh <id>):" "$WORK/write"
+section "Still missing (how-do-i-fill.sh <id> for a plan; a procedure only after the work was done):" "$WORK/write"
 printf '\n%s reviewed%s.\n' "$COUNT" "$($DRY && echo ', dry run, nothing written')"
 exit "$FAILED"
