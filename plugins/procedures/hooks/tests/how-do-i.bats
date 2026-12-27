@@ -926,7 +926,7 @@ EOF
 # 1 on a legitimate "no relevant records" result. The guard belongs in the
 # CALLER; compile-records.sh's contract is unchanged.
 
-# Copies how-do-i.sh — plus the real lib/stores.sh, so its roots/staleness
+# Copies how-do-i.sh — plus the real lib/headless.sh and lib/stores.sh, so its roots/staleness
 # probe (section o) resolves — into an isolated scripts dir next to a
 # SENTINEL compile-records.sh that logs its argv. SCRIPT_DIR is resolved
 # from BASH_SOURCE at runtime, so the copy looks for siblings here — which
@@ -936,7 +936,7 @@ make_sentinel_scripts_dir() {
   local dir="$1" log="$2"
   mkdir -p "$dir/lib"
   cp "$SCRIPT" "$dir/how-do-i.sh"
-  cp "$(dirname "$SCRIPT")/lib/stores.sh" "$dir/lib/stores.sh"
+  cp "$(dirname "$SCRIPT")"/lib/{stores,headless}.sh "$dir/lib/"
   cat > "$dir/compile-records.sh" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$@" >> "$log"
@@ -1064,7 +1064,7 @@ EOF
 # above) keeps every OTHER fixture's roots.stamp matching CURRENT_ROOTS so
 # its behavior is unchanged; these three pin the new gate itself.
 
-# Copies how-do-i.sh — plus the real lib/stores.sh, needed by its
+# Copies how-do-i.sh — plus the real lib/headless.sh and lib/stores.sh, needed by its
 # roots/staleness probe — into an isolated scripts dir next to a SENTINEL
 # build-record-index.sh that logs its argv to $2 and writes a minimal valid
 # index.txt/map.tsv under whatever --out DIR it receives, so "a rebuild was
@@ -1074,7 +1074,7 @@ make_build_sentinel_scripts_dir() {
   local dir="$1" log="$2"
   mkdir -p "$dir/lib"
   cp "$SCRIPT" "$dir/how-do-i.sh"
-  cp "$(dirname "$SCRIPT")/lib/stores.sh" "$dir/lib/stores.sh"
+  cp "$(dirname "$SCRIPT")"/lib/{stores,headless}.sh "$dir/lib/"
   cat > "$dir/build-record-index.sh" <<EOF
 #!/usr/bin/env bash
 printf '%s\n' "\$@" >> "$log"

@@ -112,6 +112,16 @@ setup() {
   [ ! -d "$SKILLS/create-new" ]
 }
 
+# /how-do-i took its place (owner-directed). A pointer left behind sends an
+# agent to a skill that is not there. Changelogs are history; the tests that
+# prove the name is dead have to say it.
+@test "what-do-i-know is gone, and no plugin names it" {
+  [ ! -e "$SKILLS/what-do-i-know" ]
+  local left
+  left="$(grep -rl --exclude=CHANGELOG.md --exclude-dir=tests 'what-do-i-know' "$PLUGIN/.." || true)"
+  [ -z "$left" ] || { echo "still names it: $left"; false; }
+}
+
 # The librarian passes --source so log-record.sh can set the session and refuse
 # a second row for the same transcript lines (claude#41).
 @test "the librarian's mistake write row passes --source" {

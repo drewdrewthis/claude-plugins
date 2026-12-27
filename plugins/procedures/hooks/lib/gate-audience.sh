@@ -23,7 +23,7 @@ ga_is_subagent() {
     [ -n "$aid" ]
 }
 
-# ga_binds_main <payload> — 0 when a main-agent invariant (/what-do-i-know,
+# ga_binds_main <payload> — 0 when a main-agent invariant (/how-do-i,
 # /adherence-check) binds this call. Every non-subagent session is a main agent.
 ga_binds_main() {
     ga_is_subagent "${1:-}" && return 1

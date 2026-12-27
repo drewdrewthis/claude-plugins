@@ -55,7 +55,8 @@
 # Usage:
 #   how-do-i.sh [--question TEXT | --question-file PATH] [--index-dir DIR]
 #               [--rebuild] [--select-model haiku] [--answer-model sonnet]
-#               [--expand-links] [--json] [--dry-run] [--timing]
+#               [--answer-prompt PATH] [--expand-links] [--json] [--dry-run]
+#               [--timing]
 #
 # See --help for the full flag reference.
 #
@@ -150,12 +151,15 @@ STORES_LIB="$SCRIPT_DIR/lib/stores.sh"
 [ -f "$STORES_LIB" ] || die "lib/stores.sh not found at $STORES_LIB (expected sibling of build-record-index.sh)"
 # shellcheck source=lib/stores.sh
 source "$STORES_LIB"
+# shellcheck source=lib/headless.sh
+source "$SCRIPT_DIR/lib/headless.sh" || die "lib/headless.sh not found"
 
 usage() {
     cat <<'EOF'
 Usage: how-do-i.sh [--question TEXT | --question-file PATH] [--index-dir DIR]
                     [--rebuild] [--select-model haiku] [--answer-model sonnet]
-                    [--expand-links] [--json] [--dry-run] [--timing]
+                    [--answer-prompt PATH] [--expand-links] [--json]
+                    [--dry-run] [--timing]
 
 End-to-end driver: question -> stage 1 (fast model, numbered index as the
 system prompt -> JSON array of numbers) -> compile-records.sh -> stage 2 (strong model + compiled
@@ -175,6 +179,8 @@ Options:
                       --dry-run (exit 2).
   --select-model NAME  model for stage 1. Default: haiku.
   --answer-model NAME  model for stage 2. Default: sonnet.
+  --answer-prompt PATH  file whose text replaces the stage 2 instruction
+                      (how-do-i-ask.sh passes the librarian's).
   --expand-links       passed through to compile-records.sh.
   --json               print a JSON object instead of plain text — see
                       the script header for the exact shape. An empty
@@ -410,11 +416,9 @@ run_claude_call() {
     # Both stages here are pure text-in/text-out, so
     # neither needs tools. MAX_THINKING_TOKENS=0 is exported at top of file.
     # --no-session-persistence: no stage resumes anything, so keep no transcript.
-    # HOWDOI_CLAUDE_BIN may be multi-word (e.g. "orwrap claude" for an
-    # OpenRouter gateway), so split it into words before exec.
-    local claude_cmd
-    read -r -a claude_cmd <<<"$CLAUDE_BIN"
-    { time "${claude_cmd[@]}" -p --output-format json --model "$model" --tools "" --exclude-dynamic-system-prompt-sections --no-session-persistence "$@" <<<"$prompt" >"$out_file" 2>"$out_file.stderr"; } 2>"$time_file"
+    # The other flags, the time limit and the splitting of a multi-word
+    # HOWDOI_CLAUDE_BIN (e.g. "orwrap claude") are lib/headless.sh's.
+    { time HOWDOI_CLAUDE_BIN="$CLAUDE_BIN" headless_call "$model" "" --exclude-dynamic-system-prompt-sections "$@" <<<"$prompt" >"$out_file" 2>"$out_file.stderr"; } 2>"$time_file"
     CALL_STATUS=$?
     CALL_SECONDS="$(cat "$time_file" 2>/dev/null || true)"
     [ -n "$CALL_SECONDS" ] || CALL_SECONDS="0.000"
@@ -478,12 +482,16 @@ INDEX_DIR="${HOWDOI_INDEX_DIR:-$(procedures_state_dir)/how-do-i-index}"
 REBUILD=false
 SELECT_MODEL="haiku"
 ANSWER_MODEL="sonnet"
+ANSWER_PROMPT_FILE=""
 EXPAND_LINKS=false
 JSON_OUT=false
 DRY_RUN=false
 TIMING=false
 
 while [ "$#" -gt 0 ]; do
+    case "$1" in --question|--question-file|--index-dir|--select-model|--answer-model|--answer-prompt)
+        [ "$#" -ge 2 ] || { echo "how-do-i: $1 needs a value (see --help)" >&2; exit 2; } ;;
+    esac
     case "$1" in
         --question)      QUESTION_TEXT="${2:-}"; shift 2 ;;
         --question-file) QUESTION_FILE="${2:-}"; shift 2 ;;
@@ -491,6 +499,7 @@ while [ "$#" -gt 0 ]; do
         --rebuild)       REBUILD=true; shift ;;
         --select-model)  SELECT_MODEL="${2:-}"; shift 2 ;;
         --answer-model)  ANSWER_MODEL="${2:-}"; shift 2 ;;
+        --answer-prompt) ANSWER_PROMPT_FILE="${2:-}"; shift 2 ;;
         --expand-links)  EXPAND_LINKS=true; shift ;;
         --json)          JSON_OUT=true; shift ;;
         --dry-run)       DRY_RUN=true; shift ;;
@@ -520,6 +529,10 @@ else
     QUESTION="$QUESTION_TEXT"
 fi
 [ -n "$(printf '%s' "$QUESTION" | tr -d '[:space:]')" ] || die "question text is empty"
+if [ -n "$ANSWER_PROMPT_FILE" ]; then
+    [ -s "$ANSWER_PROMPT_FILE" ] || die "answer prompt file not found or empty: $ANSWER_PROMPT_FILE"
+    ANSWER_INSTRUCTION="$(cat "$ANSWER_PROMPT_FILE")"
+fi
 
 export MAX_THINKING_TOKENS=0
 # Neither stage should be steered by, or pay for, the user's instruction
