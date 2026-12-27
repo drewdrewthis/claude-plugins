@@ -1,6 +1,6 @@
 ---
 name: help-me
-description: "Get unstuck: a fresh agent that does not share your theory looks up the known way, tries the other ways in parallel on copies, and returns the one it proved, or every way with its exact error. You hand over only the goal and what was tried."
+description: "Get unstuck: a fresh agent that does not share your theory looks up the known way, tries the other ways in parallel on copies, and returns the one it proved, or the list of every way it found, with the exact error of each one it ran. You hand over only the goal and what was tried."
 when_to_use: "Use when two different tries at the same goal have failed, the same error is back after a fix, or you are about to try one more variation, even if you feel sure of it: that is usually the theory that has you stuck. Also when asked for fresh eyes, an expert or a swarm. Not on a first try (use /procedures:how-do-i), nor when only a person can unblock it (approval, access, login, a denied call): ask them at once."
 user-invocable: true
 argument-hint: "goal: <what must be true> / what was tried already: <each try + its exact error>"
@@ -49,8 +49,8 @@ No Agent tool here → you are too deep to start one: return the two fields to w
 ## 3. Use what comes back
 
 - **SOLVED** → it was proven on a copy: apply its "What works" where you work, run its proof command there yourself, then carry on. Proof fails there → correct the record it saved, and report the exact error to the person or agent you report to.
-- **SWARM NEEDED** (it had no Agent tool) → do steps 3 to 5 of its procedure yourself with the list it returned.
+- **SWARM NEEDED** (it had no Agent tool) → do steps 3 to 6 of its procedure yourself with the list it returned.
 - **NOT SOLVED** → give the person or agent you report to the list as it is.
-- **Needs a person** → ask them now, naming the one thing they must do. Once they confirm it works, save its "What works" as our procedure with `/procedures:update-records`.
+- **Needs a person** → ask them now, naming the one thing they must do. Once they confirm it works, save its "What works" plus what the person did as our procedure with `/procedures:update-records`.
 
-One /help-me per goal: it already tried every way it could find, so a second run pays again for the same list. Come back only with something new, such as access you did not have.
+One /help-me per goal: it already listed every way it could find, so a second run mostly repeats the same list. Come back only with something new, such as access you did not have.
