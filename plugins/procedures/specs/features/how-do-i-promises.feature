@@ -13,6 +13,13 @@ Feature: One plain question, the steps, and what is missing
     When an agent asks a question the library covers
     Then it gets the steps, their records, "Nothing missing" and the command to close it
 
+  # proves: "why did we decide X: the answer comes back, and nothing is missing", "a fact nobody wrote down is a gap for the asker to save, and sends no helpers", "a how-to question still sends helpers, however it starts", "a fact question that used an outdated procedure still sends helpers for it"
+  @integration
+  Scenario: A fact or a past decision
+    When an agent asks "why did we decide X"
+    Then it gets the answer and its records, in the same way
+    And when nobody wrote it down it is told so, and no helpers start
+
   # proves: "nothing in the library is logged as a missing procedure and starts stage two", "a helper may not ask: no loop", "at most two helpers run at once, and never without memory"
   @integration
   Scenario: The library has nothing

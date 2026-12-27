@@ -177,6 +177,42 @@ open_one() { bash "$P" open "$1" "${2:-[]}" "${3:-[]}"; }   # prints the id
   grep -q '== inside' "$STUB/calls"; grep -q '== web' "$STUB/calls"
 }
 
+@test "why did we decide X: the answer comes back, and nothing is missing" {
+  reply answer $'We squash because the title drives the release (2026-08-01).\n\nSOURCES: proc.git.merge-pr\nMISSING:\n- nothing'
+  run bash "$SCRIPTS/how-do-i-ask.sh" "why did we decide to squash?"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"the title drives the release"*"Nothing missing."*"promises.sh\" close hdi-"* ]]
+  jq -e '.asked=="why did we decide to squash?" and .records==["proc.git.merge-pr"]' "$HOWDOI_LOG"
+  grep -q 'why did we decide' "$SCRIPTS/../skills/how-do-i/references/answer.prompt.md"
+}
+
+@test "a fact nobody wrote down is a gap for the asker to save, and sends no helpers" {
+  no_helpers() { [[ "$out" == *"/update-records"* && "$out" != *"helpers are looking"* && "$out" != *"wait hdi-"* ]]
+    sleep 1; ! grep -E '^== (inside|web|write)' "$STUB/calls" || false; }
+  reply select '[]'
+  for q in "why did we drop Datadog?" "What is the relay?" "when was the box moved?" "who owns the relay?" "did we ever use Kafka?"; do
+    rm -f "$HOWDOI_LOG"; out="$(bash "$SCRIPTS/how-do-i-ask.sh" "$q")"
+    [[ "$out" == *"no record covers this"* ]]; no_helpers
+    jq -e --arg q "$q" '.missing==["gap: " + $q]' "$HOWDOI_LOG"
+  done
+  reply select '[1]'; reply answer $'It was in 2025.\n\nSOURCES: proc.git.merge-pr\nMISSING:\n- gap: the reason'
+  out="$(bash "$SCRIPTS/how-do-i-ask.sh" "why did we move the box?")"; no_helpers
+}
+
+@test "a how-to question still sends helpers, however it starts" {
+  reply select '[]'
+  for q in "what is the procedure for brewing tea?" "what are the steps to brew tea?" "what do I do when the kettle is red?" "is there a procedure for tea?" "brew tea"; do
+    run env HOWDOI_MIN_FREE_MB=999999998 bash "$SCRIPTS/how-do-i-ask.sh" "$q"
+    [[ "$output" == *"helpers are looking"* ]] || { echo "no helpers for: $q"; false; }
+  done
+}
+
+@test "a fact question that used an outdated procedure still sends helpers for it" {
+  reply answer $'Because.\n\nSOURCES: proc.git.merge-pr\nMISSING:\n- outdated: proc.git.merge-pr: flag gone\n- gap: the reason'
+  run env HOWDOI_MIN_FREE_MB=999999998 bash "$SCRIPTS/how-do-i-ask.sh" "why did we decide to squash?"
+  [[ "$output" == *"helpers are looking"* ]]
+}
+
 @test "an answer without a MISSING list is reported as unknown, never as nothing missing" {
   reply answer 'Just do it.'
   run bash "$SCRIPTS/how-do-i-ask.sh" "q?"
@@ -549,9 +585,13 @@ remote() {
 
 # --- the way in ---
 
-@test "the skill is short, inline, and what-do-i-know sends how-to questions to it" {
-  S="$BATS_TEST_DIRNAME/../../skills"
-  [ "$(wc -w < "$S/how-do-i/SKILL.md")" -le 320 ]
-  grep -q '^context: inline' "$S/how-do-i/SKILL.md"
-  sed -n 's/^description://p' "$S/what-do-i-know/SKILL.md" | grep -q '/how-do-i'
+@test "the skill is short, inline, keeps Read, and takes facts and past decisions as one plain question" {
+  S="$BATS_TEST_DIRNAME/../../skills/how-do-i/SKILL.md"
+  [ "$(wc -w < "$S")" -le 320 ]
+  grep -q '^context: inline' "$S"
+  ! grep -q '^disallowed-tools:' "$S" || false
+  D="$(sed -n 's/^description://p' "$S")"
+  for w in 'how do I' 'is there a procedure for X' 'why did we decide X' 'what is X' 'what happened when X' 'from memory'; do
+    [[ "$D" == *"$w"* ]] || { echo "not in the description: $w"; false; }
+  done
 }

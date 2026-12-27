@@ -9,6 +9,9 @@
 # have no Agent tool and a subagent's own children end with it. The asker hears
 # back by running `promises.sh wait <id>` in the background.
 #
+# Facts and past decisions ("why did we decide X") are answered the same way, but
+# start no helpers: those write procedures, and our own history is not on the web.
+#
 # Usage: how-do-i-ask.sh "<question>"
 # Exit: 0 answered (also when nothing was found), 1 lookup failed, 2 usage.
 
@@ -22,7 +25,7 @@ source "$SCRIPT_DIR/lib/stores.sh"
 source "$SCRIPT_DIR/lib/how-do-i-drafts.sh"
 
 [ -z "${HOWDOI_HELPER:-}" ] || { echo "how-do-i: a helper may not ask the library again" >&2; exit 1; }
-case "${1:-}" in -h|--help) sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1:-}" in -h|--help) sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
 [ "$#" -eq 1 ] && [ -n "$(printf '%s' "$1" | tr -d '[:space:]')" ] \
     || { echo 'Usage: how-do-i-ask.sh "<question>"' >&2; exit 2; }
 
@@ -31,6 +34,16 @@ QUESTION="$(printf '%s' "$1" | bash "$PROMISES" scrub)" || exit 1
 log_open() { # <records-json> <missing-json>
     ID="$(bash "$PROMISES" open "$QUESTION" "$1" "$2")" && [ -n "$ID" ] \
         || { ID=""; echo "how-do-i: WARNING: could not log this question" >&2; }
+}
+
+# Does it ask for a fact or a past decision? Anything unclear counts as a how-to,
+# so the worst mistake is helpers that find nothing.
+asks_fact() {
+    case " $(printf '%s' "$QUESTION" | tr '[:upper:]' '[:lower:]' | tr -cs '[:alnum:]' ' ') " in
+        *" how "*|*" procedure"*|*" step"*|*" way to "*|*" command"*|*" should "*|*" to do "*|*" i "*|*" we do "*) return 1 ;;
+        " why "*|" what "*|" who "*|" when "*|" where "*|" which "*|" did "*|" has "*|" have "*|" was "*|" were "*) return 0 ;;
+    esac
+    return 1
 }
 
 # The library, plus the drafts as one more store. Those get an index of their
@@ -49,7 +62,8 @@ fi
 if [ "$(jq -r '.not_found // false' <<<"$OUT")" = "true" ]; then
     ANSWER="Our library has nothing on this: no record covers this question."
     RECORDS='[]'
-    MISSING="$(jq -nc --arg q "$QUESTION" '["new: a procedure for: " + $q]')"
+    KIND="new: a procedure for: "; ! asks_fact || KIND="gap: "
+    MISSING="$(jq -nc --arg m "$KIND$QUESTION" '[$m]')"
 else
     ANSWER="$(jq -r .answer <<<"$OUT")"
     # Only ids that were really retrieved count: a cited id may be invented.
@@ -93,6 +107,8 @@ else
     log_open "$RECORDS" "$MISSING"
     if [ "$MISSING" = "[]" ]; then
         echo "${NOTHING:-Nothing missing.}"
+    elif asks_fact && jq -e 'all(startswith("gap:"))' <<<"$MISSING" >/dev/null; then
+        echo "Nobody wrote that down. Do not guess it. Once you know it for sure, save it with /update-records."
     elif [ -n "$ID" ]; then
         # Own process group, no inherited pipes: the asker's call returns at once.
         LOG_FILE="$(procedures_state_dir)/how-do-i-helpers.log"

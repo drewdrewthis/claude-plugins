@@ -1,6 +1,6 @@
 ---
 name: how-do-i
-description: "Ask our library how to do something, in one plain question, BEFORE you do it: 'how do I merge a PR?', 'how do I read prod logs?'. Use whenever you or the user ask 'how do we do X' or 'is there a procedure for X', and whenever you are about to do an operation others here have done before. Gives the steps, the records they come from and what is missing; helpers then look for what is missing. For facts and history (why did we decide X) use /what-do-i-know."
+description: "Ask our library one plain question, BEFORE you act: 'how do I merge a PR?', 'how do I read prod logs?', 'why did we drop X?'. Use whenever you or the user ask 'how do we do X', 'is there a procedure for X', 'what is X', 'why did we decide X' or 'what happened when X', and whenever you are about to do an operation others here have done before. Never do a GitHub, Slack, release or fleet operation from memory. Gives the answer, its records and what is missing; helpers then look for a missing procedure."
 user-invocable: true
 # PLUGIN ADAPTATION: no upstream counterpart — the ask / fill / close loop.
 context: inline
@@ -17,7 +17,7 @@ bash "${CLAUDE_SKILL_DIR}/../../scripts/how-do-i-ask.sh" 'how do I merge a PR?'
 
 The question: $ARGUMENTS
 
-**2. Follow the steps it gives.** Each names its record. A step marked "not checked yet" was written by helpers, partly from the web: read it first, and check that it's safe and fits before you run it. Never try one out on production or anything shared.
+**2. Follow the steps it gives,** or use the fact. Each names its record. A step marked "not checked yet" was written by helpers, partly from the web: read it first, and check that it's safe and fits before you run it. Never try one out on production or anything shared.
 
 **3. If something is missing,** helpers are already looking. Run the `wait` command it prints in the background and carry on. The second answer comes to you later.
 

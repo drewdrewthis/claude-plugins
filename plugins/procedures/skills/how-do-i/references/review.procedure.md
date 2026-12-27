@@ -16,7 +16,7 @@ The scripts are in `../../../scripts/`, seen from this file.
    - Read the whole draft and its sources. Is it safe, right, and free of names, paths and secrets? One use proves that one case, not every line.
    - A new procedure: write it with `/update-records procedure`. A change (its file has a `changes:` line): apply it with `/evolve-procedure` to the procedure it names. Leave the "Not checked yet" line out, and give the promise id as evidence.
    - Then delete that one draft file. Until then the next asker gets the draft, still marked.
-5. Work through **Still missing**: `how-do-i-fill.sh <id>` sends helpers again; or write it yourself with `/update-records procedure` when you know the answer.
+5. Work through **Still missing**: `how-do-i-fill.sh <id>` sends helpers again; or write it yourself with `/update-records procedure` when you know the answer. A `gap:` is a fact or a past decision: helpers cannot write those, so save it with `/update-records` once you know it for sure.
 6. Look at `promises.sh summary`. A record that failed more than it worked goes first. One used often without failing is a candidate to become a script.
 7. Report: how many were reviewed, what was fixed, what was moved, what was written, what is still open and why.
 
