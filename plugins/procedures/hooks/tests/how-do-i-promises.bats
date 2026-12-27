@@ -361,14 +361,13 @@ reviewed() { jq -n --arg id "$id" --argjson e "$1" '{event:"close",id:$id,by:"re
   [ "$(grep -c '^SYSTEM' <<<"$output")" -eq 0 ]; [ "$(grep -o 'z*' <<<"$line" | awk '{ print length }' | sort -n | tail -1)" -le 200 ]
 }
 
-@test "a plan that covers the question starts no second one; other gaps still do; a failed plan blocks nothing" {
+@test "a plan that covers the question starts no second one; a gap next to a plan is never hidden; a failed plan blocks nothing" {
   plan_for_tea; grep -q 'plan that covers the question.*no "new:"' "$SCRIPTS/../skills/how-do-i/references/answer.prompt.md"
-  tea_answer 'new: a procedure for tea'; ask_tea
-  [[ "$output" == *"Nothing missing that is not in the plan above."* && "$output" != *"helpers are looking"* ]]
-  grep '"event":"open"' "$HOWDOI_LOG" | tail -1 | jq -e '.missing==[]'
-  tea_answer $'new: a procedure for tea\n- gap: how hot'; ask_tea
-  [[ "$output" == *"helpers are looking"* ]]
-  grep '"event":"open"' "$HOWDOI_LOG" | tail -1 | jq -e '.missing==["gap: how hot"]'
+  tea_answer nothing; ask_tea
+  [[ "$output" == *"Nothing missing."* && "$output" != *"helpers are looking"* ]]
+  tea_answer 'new: how to grow tea'; ask_tea               # the plan was used, but only for a part
+  [[ "$output" == *"helpers are looking"* && "$output" != *"Nothing missing"* ]]
+  grep '"event":"open"' "$HOWDOI_LOG" | tail -1 | jq -e '.missing==["new: how to grow tea"]'
   bash "$P" close "$id" did-not-work "the kettle is gone"
   for m in 'new: a procedure for tea' nothing; do          # the model cannot know that it failed
     tea_answer "$m"; ask_tea

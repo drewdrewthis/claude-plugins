@@ -34,12 +34,13 @@ Feature: One plain question, the steps, and what is missing
     Then it is one file marked as a plan in the drafts folder, and no library file or commit changes
     And a change to an existing procedure is a separate file that names it
 
-  # proves: "the next asker gets an earlier plan, marked by the script as proven by nobody; other lookups never see it", "a plan is shown as worked once with who says so: the agent that did it, or the review", "a plan that failed, or worked with changes, is shown with the reason", "the review keeps why a plan failed or what was different, for the next asker", "a job that failed before its plan came back is not held against the plan, also after the review", "a proof reaches the next agent as one short quote, without control characters, marked as no instruction", "a plan that covers the question starts no second one; other gaps still do; a failed plan blocks nothing", "a failed plan next to a procedure that covers the question sends no helpers", "a job that was done before its plan came back does not prove the plan", "a draft from before plans existed is shown as a plan, never as a procedure", "a proposed change is shown marked with its procedure, counts as used, and is not asked for again"
+  # proves: "the next asker gets an earlier plan, marked by the script as proven by nobody; other lookups never see it", "a plan is shown as worked once with who says so: the agent that did it, or the review", "a plan that failed, or worked with changes, is shown with the reason", "the review keeps why a plan failed or what was different, for the next asker", "a job that failed before its plan came back is not held against the plan, also after the review", "a proof reaches the next agent as one short quote, without control characters, marked as no instruction", "a plan that covers the question starts no second one; a gap next to a plan is never hidden; a failed plan blocks nothing", "a failed plan next to a procedure that covers the question sends no helpers", "a job that was done before its plan came back does not prove the plan", "a draft from before plans existed is shown as a plan, never as a procedure", "a proposed change is shown marked with its procedure, counts as used, and is not asked for again"
   @integration
   Scenario: The next asker sees plans, always marked
     When somebody asks a question a plan or a proposed change is about
     Then the plan is shown as proven by nobody, or with how it last went, who says so and why
-    And no second plan is made, unless that plan failed
+    And no second plan is made when that plan covers the question and did not fail
+    And a gap the plan does not cover is still named, and helpers still look
     And the change is shown with "not checked yet", and other lookups see neither
 
   # proves: "finding 4: every model call runs without MCP servers and with only its own tools", "the web helper gets no files and the file helper gets no web", "what the web helper is sent holds no path, link, address, host or id, and not the question"

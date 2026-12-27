@@ -108,11 +108,7 @@ while IFS= read -r d; do
     jq -e --arg d "$d" 'index($d) != null' <<<"$RECORDS" >/dev/null || continue
     [ "$how" = "did not work" ] && FAILED=true || COVERED=true
 done < <(jq -r '.resolved_ids[]? | select(startswith("draft."))' <<<"$OUT")
-if $COVERED; then
-    # A plan for this job exists: a second one helps nobody.
-    REST="$(jq -c 'if . == null then . else map(select(startswith("new:") | not)) end' <<<"$MISSING")"
-    [ "$REST" = "$MISSING" ] || { MISSING="$REST"; NOTHING="Nothing missing that is not in the plan above."; }
-elif $FAILED && ! asks_fact; then
+if $FAILED && ! $COVERED && ! asks_fact; then
     # The librarian cannot know that the only plan it used failed.
     MISSING="$(jq -c --arg m "new: a procedure for: $QUESTION" --argjson r "$RECORDS" \
         'if . == null or any(startswith("new:")) or ($r | any(startswith("proc."))) then . else [$m] + . end' <<<"$MISSING")"
