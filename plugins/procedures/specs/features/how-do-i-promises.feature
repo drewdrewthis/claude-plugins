@@ -7,7 +7,7 @@ Feature: One plain question, the steps, and what is missing
   lacks is looked for later and kept as a draft marked "Not checked yet",
   outside the library, until somebody moves it in.
 
-  # proves: "ask prints the answer, says nothing is missing, and gives the id and the close command"
+  # proves: "ask prints the answer, says nothing is missing, and gives the id and the close command", "the command in SKILL.md takes a question with an apostrophe and other shell characters"
   @integration
   Scenario: The library has the answer
     When an agent asks a question the library covers

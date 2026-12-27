@@ -40,7 +40,9 @@ log_open() { # <records-json> <missing-json>
 # so the worst mistake is helpers that find nothing.
 asks_fact() {
     case " $(printf '%s' "$QUESTION" | tr '[:upper:]' '[:lower:]' | tr -cs '[:alnum:]' ' ') " in
-        *" how "*|*" procedure"*|*" step"*|*" way to "*|*" command"*|*" should "*|*" to do "*|*" i "*|*" we do "*) return 1 ;;
+        *" how "*) return 1 ;;
+        " why did we "*|" why do we "*) return 0 ;;   # before " we do ": "why did we do X"
+        *" procedure"*|*" step"*|*" way to "*|*" command"*|*" should "*|*" to do "*|*" i "*|*" we do "*) return 1 ;;
         " why "*|" what "*|" who "*|" when "*|" where "*|" which "*|" did "*|" has "*|" have "*|" was "*|" were "*) return 0 ;;
     esac
     return 1
@@ -55,7 +57,7 @@ INDEX=()
 if ! OUT="$(CODEX_STORE_ROOTS="$SPEC" bash "$SCRIPT_DIR/how-do-i.sh" --json --question "$QUESTION" ${INDEX[@]+"${INDEX[@]}"} \
         --answer-prompt "$SCRIPT_DIR/../skills/how-do-i/references/answer.prompt.md")"; then
     log_open '[]' '["lookup failed: the library could not be searched"]'
-    echo "The lookup failed, so this is NOT a sign that the library has nothing. Logged as ${ID:-nothing}." >&2
+    echo "The lookup failed, so this does not mean the library has nothing. Logged as ${ID:-nothing}." >&2
     exit 1
 fi
 

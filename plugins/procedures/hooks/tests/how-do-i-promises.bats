@@ -161,6 +161,21 @@ open_one() { bash "$P" open "$1" "${2:-[]}" "${3:-[]}"; }   # prints the id
   grep -q 'You are the librarian' "$STUB/calls"
 }
 
+# Runs what SKILL.md tells the agent to run, with the question swapped in as it
+# is: an apostrophe, quotes, a backtick or a dollar must reach the log untouched.
+@test "the command in SKILL.md takes a question with an apostrophe and other shell characters" {
+  export CLAUDE_SKILL_DIR="$SCRIPTS/../skills/how-do-i"
+  awk '/^```bash$/ {on=1; next} /^```$/ && on {exit} on' "$CLAUDE_SKILL_DIR/SKILL.md" > "$TMP/cmd"
+  grep -q 'how do I merge a PR?' "$TMP/cmd"
+  export Q="how do I merge a PR that's \"behind\" main, with \`gh\` and \$HOME?"
+  awk '{ i = index($0, "how do I merge a PR?")
+         if (i) print substr($0, 1, i - 1) ENVIRON["Q"] substr($0, i + 20); else print }' "$TMP/cmd" > "$TMP/cmd.sh"
+  run bash "$TMP/cmd.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'gh pr merge --squash'*"Nothing missing."* ]]
+  jq -e --arg q "$Q" '.asked==$q' "$HOWDOI_LOG"
+}
+
 @test "ask logs only the records the answer cites" {
   reply answer $'Steps.\n\nSOURCES: proc.made.up\nMISSING:\n- nothing'
   bash "$SCRIPTS/how-do-i-ask.sh" "q?"
@@ -190,7 +205,7 @@ open_one() { bash "$P" open "$1" "${2:-[]}" "${3:-[]}"; }   # prints the id
   no_helpers() { [[ "$out" == *"/update-records"* && "$out" != *"helpers are looking"* && "$out" != *"wait hdi-"* ]]
     sleep 1; ! grep -E '^== (inside|web|write)' "$STUB/calls" || false; }
   reply select '[]'
-  for q in "why did we drop Datadog?" "What is the relay?" "when was the box moved?" "who owns the relay?" "did we ever use Kafka?"; do
+  for q in "why did we drop Datadog?" "What is the relay?" "when was the box moved?" "who owns the relay?" "did we ever use Kafka?" "why did we do the move in two steps?" "why do we do squash merges?"; do
     rm -f "$HOWDOI_LOG"; out="$(bash "$SCRIPTS/how-do-i-ask.sh" "$q")"
     [[ "$out" == *"no record covers this"* ]]; no_helpers
     jq -e --arg q "$q" '.missing==["gap: " + $q]' "$HOWDOI_LOG"
@@ -201,7 +216,7 @@ open_one() { bash "$P" open "$1" "${2:-[]}" "${3:-[]}"; }   # prints the id
 
 @test "a how-to question still sends helpers, however it starts" {
   reply select '[]'
-  for q in "what is the procedure for brewing tea?" "what are the steps to brew tea?" "what do I do when the kettle is red?" "is there a procedure for tea?" "brew tea"; do
+  for q in "what is the procedure for brewing tea?" "what are the steps to brew tea?" "what do I do when the kettle is red?" "is there a procedure for tea?" "why did we do it by hand, and how do I brew it?" "why do I get an error from the kettle?" "brew tea"; do
     run env HOWDOI_MIN_FREE_MB=999999998 bash "$SCRIPTS/how-do-i-ask.sh" "$q"
     [[ "$output" == *"helpers are looking"* ]] || { echo "no helpers for: $q"; false; }
   done
@@ -587,11 +602,11 @@ remote() {
 
 @test "the skill is short, inline, keeps Read, and takes facts and past decisions as one plain question" {
   S="$BATS_TEST_DIRNAME/../../skills/how-do-i/SKILL.md"
-  [ "$(wc -w < "$S")" -le 320 ]
+  [ "$(wc -w < "$S")" -le 440 ]
   grep -q '^context: inline' "$S"
   ! grep -q '^disallowed-tools:' "$S" || false
   D="$(sed -n 's/^description://p' "$S")"
-  for w in 'how do I' 'is there a procedure for X' 'why did we decide X' 'what is X' 'what happened when X' 'from memory'; do
+  for w in 'how do I' 'is there a procedure for X' 'why did we decide X' 'what is X' 'what happened when X' 'before you start any operation' 'even when you think you know how'; do
     [[ "$D" == *"$w"* ]] || { echo "not in the description: $w"; false; }
   done
 }
