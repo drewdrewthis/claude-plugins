@@ -14,7 +14,7 @@ argument-hint: "goal: <what must be true> / what was tried already: <each try + 
 goal: <what must be true at the end, the check that shows it, and any limit already set on the work>
 what was tried already:
 - <exact command or change> -> <exact error or output, copied, not retold>
-- /how-do-i "<your question>" -> <its answer, copied> (only if you asked it)
+- looked up: /how-do-i "<your question>" -> <its answer, copied> (only if you asked it)
 ```
 
 Take them from `$ARGUMENTS`; fill gaps from this conversation. Include the paths, versions and environment the tries ran in: the helper sees nothing else.
