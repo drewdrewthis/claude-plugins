@@ -139,6 +139,7 @@ while IFS= read -r p; do
     CONFIRMED="[]"
     [ "$result" != worked ] || for d in $DRAFTS; do
         ran="$(jq -r --arg d "$d" '[.used[]? | objects | select(.id == $d).ran // "" | strings][0] // ""' <<<"$v" | squash | sed 's/^ //; s/ $//')"
+        [ -n "$ran" ] || continue
         # A short command counts when it is the whole call.
         seen "TOOL CALL" "$ran" || grep -qxF -- "TOOL CALL: $ran" "$WORK/text" || continue
         CONFIRMED="$(jq -c --arg d "$d" '. + [$d]' <<<"$CONFIRMED")"

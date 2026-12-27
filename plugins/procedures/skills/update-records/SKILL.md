@@ -44,7 +44,7 @@ Resume the interrupted conversation immediately after — the four script-backed
 
 ## kind = mistake
 
-Appends a structured entry to `~/.claude/mistakes.jsonl`. Consumed by `/how-do-i`, which sweeps failure-modes + `mistakes.jsonl` per query.
+Appends a structured entry to `~/.claude/mistakes.jsonl`. `/how-do-i` does not read it: only `.md` records are indexed. `/evolve-procedure` greps it for the procedure it patches, and three rows with the same pattern allow a `failure-mode` record, which `/how-do-i` does read.
 
 **Triggers:** user correction ("no", "wrong", "not that", a redirect); self-catch; after codifying a rule from a correction; manual `/update-records mistake <description>`.
 
@@ -148,7 +148,7 @@ Re-running with the same `--slug`/`--date` REFUSES if the file already exists (n
 
 ## kind = failure-mode
 
-Writes `records/failure-modes/<slug>.md` (BARE slug filename, no `fm.` prefix; id `fm.<slug>`; `rule:` field = the one-sentence rule, whole and self-contained). Does NOT merge on re-run — see below. Consumed by `/how-do-i`, which sweeps failure-modes + `mistakes.jsonl` per query.
+Writes `records/failure-modes/<slug>.md` (BARE slug filename, no `fm.` prefix; id `fm.<slug>`; `rule:` field = the one-sentence rule, whole and self-contained). Does NOT merge on re-run — see below. `/how-do-i` answers from it, as from every indexed `.md` record.
 
 **Triggers:** a mistake pattern reached **≥3** occurrences in `~/.claude/mistakes.jsonl` (the promotion bar, script-enforced); "promote this to a rule"; a FACE record nesting under a mega parent.
 

@@ -9,13 +9,12 @@ argument-hint: "<one plain question>"
 
 # /how-do-i
 
-**1. Ask.** One plain question, between the two QUESTION lines, where apostrophes and other special characters are safe. It takes about a minute, so set the Bash timeout to 300000.
+**1. Ask.** One plain question, between the two END_OF_QUESTION lines, where apostrophes and other special characters are safe. It takes about a minute, so set the Bash timeout to 300000.
 
 ```bash
-bash "${CLAUDE_SKILL_DIR}/../../scripts/how-do-i-ask.sh" "$(cat <<'QUESTION'
+bash "${CLAUDE_SKILL_DIR}/../../scripts/how-do-i-ask.sh" <<'END_OF_QUESTION'
 how do I merge a PR?
-QUESTION
-)"
+END_OF_QUESTION
 ```
 
 The question: $ARGUMENTS
@@ -27,7 +26,9 @@ The question: $ARGUMENTS
 **4. Close it.** You owe one line when you know how it went, because that is how the library learns which records to trust and which to fix. For a fact, "worked" means it answered you and held up: name the record or what confirmed it. The answer prints the exact command, with its id:
 
 ```bash
-bash "${CLAUDE_SKILL_DIR}/../../scripts/promises.sh" close <id> worked "<what proves it>"
+bash "${CLAUDE_SKILL_DIR}/../../scripts/promises.sh" close <id> worked <<'END_OF_PROOF'
+<what proves it>
+END_OF_PROOF
 ```
 
 Use `did-not-work` or `changed` when that is the truth, with what was different. It is checked against your transcript later. Proof is output, a link or a state you saw, not "done".

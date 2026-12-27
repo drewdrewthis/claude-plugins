@@ -161,19 +161,53 @@ open_one() { bash "$P" open "$1" "${2:-[]}" "${3:-[]}"; }   # prints the id
   grep -q 'You are the librarian' "$STUB/calls"
 }
 
-# Runs what SKILL.md tells the agent to run, with the question swapped in as it
-# is: an apostrophe, quotes, a backtick or a dollar must reach the log untouched.
+# The commands an agent is told to run, run as they are, with its text swapped in.
+# An apostrophe, quotes, a backtick or a dollar must reach the log untouched, and
+# nothing in the text may run.
+block() { awk -v n="$1" '/^```bash$/ { on = (++i == n); next } /^```$/ { on = 0 } on' "$CLAUDE_SKILL_DIR/SKILL.md"; }
+swap() { # <placeholder> — stdin with the placeholder replaced by $NEW
+  awk -v old="$1" '{ i = index($0, old)
+    if (i) print substr($0, 1, i - 1) ENVIRON["NEW"] substr($0, i + length(old)); else print }'
+}
+
 @test "the command in SKILL.md takes a question with an apostrophe and other shell characters" {
   export CLAUDE_SKILL_DIR="$SCRIPTS/../skills/how-do-i"
-  awk '/^```bash$/ {on=1; next} /^```$/ && on {exit} on' "$CLAUDE_SKILL_DIR/SKILL.md" > "$TMP/cmd"
-  grep -q 'how do I merge a PR?' "$TMP/cmd"
-  export Q="how do I merge a PR that's \"behind\" main, with \`gh\` and \$HOME?"
-  awk '{ i = index($0, "how do I merge a PR?")
-         if (i) print substr($0, 1, i - 1) ENVIRON["Q"] substr($0, i + 20); else print }' "$TMP/cmd" > "$TMP/cmd.sh"
-  run bash "$TMP/cmd.sh"
-  [ "$status" -eq 0 ]
+  export NEW="how do I merge a PR that's \"behind\" main, with \`touch $TMP/ran\` and \$(touch $TMP/ran) and \$HOME?"
+  block 1 | swap 'how do I merge a PR?' > "$TMP/cmd"
+  grep -qF "$NEW" "$TMP/cmd"
+  ! grep -qF '$(cat' "$TMP/cmd" || false      # bash 3.2 misreads quotes in a heredoc inside $(...)
+  run bash "$TMP/cmd"
+  [ "$status" -eq 0 ]; [ ! -e "$TMP/ran" ]
   [[ "$output" == *'gh pr merge --squash'*"Nothing missing."* ]]
-  jq -e --arg q "$Q" '.asked==$q' "$HOWDOI_LOG"
+  jq -e --arg q "$NEW" '.asked==$q' "$HOWDOI_LOG"
+}
+
+@test "nothing in a proof runs: the close commands in SKILL.md and in the answer log it as it is" {
+  export CLAUDE_SKILL_DIR="$SCRIPTS/../skills/how-do-i"
+  proof="that's \"green\": ran \`touch $TMP/ran\` and saw \$(touch $TMP/ran) and \$HOME"
+  for from in skill answer; do
+    out="$(bash "$SCRIPTS/how-do-i-ask.sh" "how do I merge a PR?")"; id="$(last | jq -r .id)"
+    if [ "$from" = skill ]; then block 2 | NEW="$id" swap '<id>'
+    else printf '%s\n' "$out" | sed -n '/close hdi-/,/^END_OF_PROOF$/p'; fi | NEW="$proof" swap '<what proves it>' > "$TMP/cmd"
+    grep -qF "$proof" "$TMP/cmd"
+    run bash "$TMP/cmd"
+    [ "$status" -eq 0 ] && [ ! -e "$TMP/ran" ] || { echo "$from: $output"; false; }
+    last | jq -e --arg id "$id" --arg p "$proof" '.event=="close" and .id==$id and .proof==$p'
+  done
+}
+
+@test "a question or a proof that is not there is a usage error, never a hang" {
+  id="$(open_one q)"; mkfifo "$TMP/silent"; exec 4<> "$TMP/silent"; echo "  " > "$TMP/blank"
+  # Output to a file: a hung child would keep the pipe of `run` open past the alarm.
+  within() { perl -e 'alarm 20; exec @ARGV' bash "${@:2}" < "$1" > "$TMP/out" 2>&1 4>&- 3>&-; }
+  for in in /dev/null "$TMP/silent" "$TMP/blank"; do
+    rc=0; within "$in" "$SCRIPTS/how-do-i-ask.sh" || rc=$?
+    [ "$rc" -eq 2 ]; grep -q 'Usage:' "$TMP/out"
+    rc=0; within "$in" "$P" close "$id" worked || rc=$?
+    [ "$rc" -eq 2 ]; grep -q 'what proves it' "$TMP/out"
+  done
+  exec 4>&-
+  [ "$(wc -l < "$HOWDOI_LOG")" -eq 1 ]
 }
 
 @test "ask logs only the records the answer cites" {
@@ -205,7 +239,8 @@ open_one() { bash "$P" open "$1" "${2:-[]}" "${3:-[]}"; }   # prints the id
   no_helpers() { [[ "$out" == *"/update-records"* && "$out" != *"helpers are looking"* && "$out" != *"wait hdi-"* ]]
     sleep 1; ! grep -E '^== (inside|web|write)' "$STUB/calls" || false; }
   reply select '[]'
-  for q in "why did we drop Datadog?" "What is the relay?" "when was the box moved?" "who owns the relay?" "did we ever use Kafka?" "why did we do the move in two steps?" "why do we do squash merges?"; do
+  for q in "why did we drop Datadog?" "What is the relay?" "when was the box moved?" "who owns the relay?" "did we ever use Kafka?" "why did we do the move in two steps?" "why do we do squash merges?" \
+    "what did we decide about the deploy command?" "what happened when I deleted the worktree?"; do
     rm -f "$HOWDOI_LOG"; out="$(bash "$SCRIPTS/how-do-i-ask.sh" "$q")"
     [[ "$out" == *"no record covers this"* ]]; no_helpers
     jq -e --arg q "$q" '.missing==["gap: " + $q]' "$HOWDOI_LOG"
@@ -216,7 +251,8 @@ open_one() { bash "$P" open "$1" "${2:-[]}" "${3:-[]}"; }   # prints the id
 
 @test "a how-to question still sends helpers, however it starts" {
   reply select '[]'
-  for q in "what is the procedure for brewing tea?" "what are the steps to brew tea?" "what do I do when the kettle is red?" "is there a procedure for tea?" "why did we do it by hand, and how do I brew it?" "why do I get an error from the kettle?" "brew tea"; do
+  for q in "what is the procedure for brewing tea?" "what are the steps to brew tea?" "what do I do when the kettle is red?" "is there a procedure for tea?" "why did we do it by hand, and how do I brew it?" "why do I get an error from the kettle?" "brew tea" \
+    "what is our rollback runbook?" "where do we deploy from?" "what do we run before pushing?" "what happened to the kettle, and what do I do now?"; do
     run env HOWDOI_MIN_FREE_MB=999999998 bash "$SCRIPTS/how-do-i-ask.sh" "$q"
     [[ "$output" == *"helpers are looking"* ]] || { echo "no helpers for: $q"; false; }
   done
@@ -574,6 +610,34 @@ remote() {
   rm "$PROCEDURES_STATE_DIR/how-do-i-helpers/$id"
   run bash "$P" wait "$id"
   [[ "$output" == *"not started. no slot"* ]]
+}
+
+@test "wait says so when a retry stops before it has a result, and does not repeat the last try's" {
+  id="$(open_one q '[]' '["new: x"]')"
+  jq -n --arg id "$id" '{event:"filled",id:$id,result:"not started",note:"no slot"}' | bash "$P" add
+  printf '#!/usr/bin/env bash\nkill -9 "$(readlink "%s")"\n' "$PROCEDURES_STATE_DIR/how-do-i-helpers/$id" > "$STUB/claude"
+  bash "$SCRIPTS/how-do-i-fill.sh" "$id" || true
+  run bash "$P" wait "$id"
+  [ "$status" -ne 0 ]; [[ "$output" == *"stopped without a result"* && "$output" != *"no slot"* ]]
+}
+
+@test "two identical closes in the same second are two events" {
+  mkdir "$TMP/bin"; printf '#!/bin/sh\necho 2026-01-01T00:00:00Z\n' > "$TMP/bin/date"; chmod +x "$TMP/bin/date"
+  id="$(open_one q)"; export PATH="$TMP/bin:$PATH"
+  bash "$P" close "$id" worked p; read_before="$(bash "$P" show "$id" | jq -c .last)"
+  bash "$P" close "$id" worked p
+  run bash "$P" add "$read_before" <<<"{\"event\":\"checked\",\"id\":\"$id\",\"result\":\"unclear\",\"by\":\"review\"}"
+  [ "$status" -eq 3 ]
+  last | jq -e '.event=="close"'
+}
+
+@test "an empty command confirms no draft, also when a tool call was empty" {
+  a="$(open_one 'state?' '[]' '["new: state"]')"; reply web x; write_new; bash "$SCRIPTS/how-do-i-fill.sh" "$a"
+  id="$(open_one 'state again?' "[\"draft.$a\"]")"; transcript "$id" "nothing to commit"
+  sed -i.bak 's/kettle --boil && pour//' "$CLAUDE_CONFIG_DIR/projects/p/sess-1/subagents/agent-a.jsonl"
+  reply review "$(jq -nc --arg d "draft.$a" '{result:"worked",quote:"nothing to commit",used:[{id:$d,ran:""}]}')"
+  run bash "$SCRIPTS/how-do-i-review.sh" --min-age 0 --dry-run
+  [[ "$output" == *"-> worked"* && "$output" != *"Ready to move"* ]]
 }
 
 @test "a short command confirms a draft only when it is the whole command" {

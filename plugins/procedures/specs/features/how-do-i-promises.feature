@@ -7,7 +7,7 @@ Feature: One plain question, the steps, and what is missing
   lacks is looked for later and kept as a draft marked "Not checked yet",
   outside the library, until somebody moves it in.
 
-  # proves: "ask prints the answer, says nothing is missing, and gives the id and the close command", "the command in SKILL.md takes a question with an apostrophe and other shell characters"
+  # proves: "ask prints the answer, says nothing is missing, and gives the id and the close command", "the command in SKILL.md takes a question with an apostrophe and other shell characters", "nothing in a proof runs: the close commands in SKILL.md and in the answer log it as it is", "a question or a proof that is not there is a usage error, never a hang"
   @integration
   Scenario: The library has the answer
     When an agent asks a question the library covers
@@ -53,13 +53,13 @@ Feature: One plain question, the steps, and what is missing
     When the lookup fails or the writer's reply is unsafe
     Then the log says so and no draft is written
 
-  # proves: "a helper that is killed does not leave the asker waiting"
+  # proves: "a helper that is killed does not leave the asker waiting", "wait says so when a retry stops before it has a result, and does not repeat the last try's"
   @integration
   Scenario: A helper dies
     When a helper is killed
     Then the asker's wait ends soon and says how to start it again
 
-  # proves: "20 agents opening at once lose nothing and mix no lines", "list shows open ones with age, and survives a broken and an unterminated line", "secrets never reach the log, and a long question is cut"
+  # proves: "20 agents opening at once lose nothing and mix no lines", "two identical closes in the same second are two events", "list shows open ones with age, and survives a broken and an unterminated line", "secrets never reach the log, and a long question is cut"
   @integration
   Scenario: Many agents share one log
     When 20 agents write at once
@@ -71,7 +71,7 @@ Feature: One plain question, the steps, and what is missing
     When an agent closed with "worked" and no tool result shows it
     Then the promise is open again
 
-  # proves: "a later use seen in the transcript makes a draft ready to move; the asker's word, or a job done another way, does not", "finding 1: reading the second answer does not confirm the draft it brought"
+  # proves: "a later use seen in the transcript makes a draft ready to move; the asker's word, or a job done another way, does not", "finding 1: reading the second answer does not confirm the draft it brought", "an empty command confirms no draft, also when a tool call was empty"
   @integration
   Scenario: A draft is ready to move
     When a later asker was given the draft and the transcript shows its steps running and the outcome

@@ -74,6 +74,9 @@ if DRAFT="$(hd_file "draft.$ID")"; then
     case "$DRAFT" in "$HD_DIR"/changes/*) RESULT=updated ;; *) RESULT=new ;; esac
     finish "$RESULT" "Saved as a draft earlier." "draft.$ID"
 fi
+# From here an earlier try's result no longer counts, also when this one dies.
+jq -n --arg id "$ID" '{event: "started", id: $id}' | bash "$SCRIPT_DIR/promises.sh" add \
+    || echo "how-do-i-fill: could not log the start of $ID" >&2
 # Waiting costs one sleeping shell; running costs a model client. So queue.
 QUEUED=0
 until

@@ -12,7 +12,10 @@
 # Facts and past decisions ("why did we decide X") are answered the same way, but
 # start no helpers: those write procedures, and our own history is not on the web.
 #
-# Usage: how-do-i-ask.sh "<question>"
+# Usage: how-do-i-ask.sh <<'END_OF_QUESTION'     the question on stdin, where the
+#        <question>                              shell changes nothing in it
+#        END_OF_QUESTION
+#    or: how-do-i-ask.sh "<question>"
 # Exit: 0 answered (also when nothing was found), 1 lookup failed, 2 usage.
 
 set -uo pipefail
@@ -25,9 +28,10 @@ source "$SCRIPT_DIR/lib/stores.sh"
 source "$SCRIPT_DIR/lib/how-do-i-drafts.sh"
 
 [ -z "${HOWDOI_HELPER:-}" ] || { echo "how-do-i: a helper may not ask the library again" >&2; exit 1; }
-case "${1:-}" in -h|--help) sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+case "${1:-}" in -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+[ "$#" -gt 0 ] || set -- "$(hd_stdin)"
 [ "$#" -eq 1 ] && [ -n "$(printf '%s' "$1" | tr -d '[:space:]')" ] \
-    || { echo 'Usage: how-do-i-ask.sh "<question>"' >&2; exit 2; }
+    || { echo 'Usage: how-do-i-ask.sh "<question>", or the question on stdin' >&2; exit 2; }
 
 QUESTION="$(printf '%s' "$1" | bash "$PROMISES" scrub)" || exit 1
 
@@ -37,12 +41,13 @@ log_open() { # <records-json> <missing-json>
 }
 
 # Does it ask for a fact or a past decision? Anything unclear counts as a how-to,
-# so the worst mistake is helpers that find nothing.
+# because its worst mistake is helpers that find nothing.
 asks_fact() {
     case " $(printf '%s' "$QUESTION" | tr '[:upper:]' '[:lower:]' | tr -cs '[:alnum:]' ' ') " in
-        *" how "*) return 1 ;;
-        " why did we "*|" why do we "*) return 0 ;;   # before " we do ": "why did we do X"
-        *" procedure"*|*" step"*|*" way to "*|*" command"*|*" should "*|*" to do "*|*" i "*|*" we do "*) return 1 ;;
+        *" how "*|*" do i "*) return 1 ;;
+        # Our own past, whatever it is about: "what happened when I ran the command".
+        " why did we "*|" why do we "*|" what did we decide "*|" what happened "*) return 0 ;;
+        *" procedure"*|*" runbook"*|*" do we "*|*" step"*|*" way to "*|*" command"*|*" should "*|*" to do "*|*" i "*|*" we do "*) return 1 ;;
         " why "*|" what "*|" who "*|" when "*|" where "*|" which "*|" did "*|" has "*|" have "*|" was "*|" were "*) return 0 ;;
     esac
     return 1
@@ -126,7 +131,9 @@ fi
 [ -n "$ID" ] || exit 0
 cat <<TXT
 
-You now owe one line. When you know how it went, run:
-  bash "$PROMISES" close $ID worked "<what proves it>"
+You now owe one line. When you know how it went, run this, exactly in this form:
+bash "$PROMISES" close $ID worked <<'END_OF_PROOF'
+<what proves it>
+END_OF_PROOF
 (or did-not-work / changed, with what was different)
 TXT

@@ -5,7 +5,8 @@
 #
 # Usage:
 #   promises.sh list                          open ones, oldest first, with age
-#   promises.sh close <id> <result> "<proof>" result: worked | did-not-work | changed
+#   promises.sh close <id> <result>           result: worked | did-not-work | changed;
+#                                             the proof on stdin, or as a third argument
 #   promises.sh summary                       per procedure: how often it worked
 #   promises.sh wait <id>                     block until stage two is back, print it
 #
@@ -18,10 +19,13 @@
 #
 # LOG: one JSON object per line, never edited. Events:
 #   open     id, time, session, agent, cwd, asked, records, missing
+#   started  id, time                                 (a helper began; an earlier
+#            filled no longer counts)
 #   filled   id, time, result, record, note           (stage two came back)
 #   close    id, time, result, proof, by              (by: asker | review; the
 #            review adds confirmed: the drafts whose steps it saw used)
 #   checked  id, time, result, why, by                (review could not tell)
+# Each also has a random `rev`, so two alike in the same second still differ.
 # The latest close of an id is the one that counts. A "worked" the review finds
 # no proof for counts as open again.
 #
@@ -47,6 +51,7 @@ MAX_CHARS=500
 
 die() { printf 'promises: %s\n' "$1" >&2; exit "${2:-1}"; }
 usage() { sed -n '/^# Usage:/,/^# LOG:/p' "${BASH_SOURCE[0]}" | sed -e 's/^# \{0,1\}//' -e '$d'; }
+random_hex() { od -An -N4 -tx1 /dev/urandom | tr -d ' \n'; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 command -v jq >/dev/null 2>&1 || die "jq not found"
@@ -74,9 +79,9 @@ _append_line() { # <line> [<last>] — caller holds the lock
 
 add_event() { # [<last>], event object on stdin
     local line
-    line="$(jq -c --arg time "$(now)" --argjson max "$MAX_CHARS" "$SCRUB"'
+    line="$(jq -c --arg time "$(now)" --arg rev "$(random_hex)" --argjson max "$MAX_CHARS" "$SCRUB"'
         def short: if length > $max then .[:$max] + "..." else . end;
-        {event, id, time: $time} + .
+        {event, id, time: $time, rev: $rev} + .
         | walk(if type == "string" then scrub | short else . end)')" || return 1
     [ -n "$line" ] || return 1
     mkdir -p "$(dirname "$LOG")" || return 1
@@ -85,7 +90,7 @@ add_event() { # [<last>], event object on stdin
 
 cmd_open() { # <question> <records-json> <missing-json>
     local id
-    id="hdi-$(date -u +%Y%m%d)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+    id="hdi-$(date -u +%Y%m%d)-$(random_hex)"
     jq -n --arg id "$id" --arg s "${CLAUDE_CODE_SESSION_ID:-unknown}" --arg a "${CLAUDE_CODE_AGENT:-}" \
         --arg cwd "$PWD" --arg q "$1" --argjson r "$2" --argjson m "$3" \
         '{event: "open", id: $id, session: $s} + (if $a == "" then {} else {agent: $a} end)
@@ -102,7 +107,7 @@ state() {
     [ -f "$LOG" ] || { echo '[]'; return; }
     jq -Rn '[inputs | fromjson? | objects | select((.id | type) == "string" and (.event | type) == "string")]
         | reduce .[] as $e ({}; .[$e.id] += {id: $e.id, ($e.event): $e}
-            | if $e.event == "filled" then . else .[$e.id].last = $e end
+            | if $e.event == "started" then del(.[$e.id].filled) elif $e.event == "filled" then . else .[$e.id].last = $e end
             | if $e.event == "checked" and .[$e.id].close.result == "worked" then del(.[$e.id].close) else . end)
         | [.[] | select(.open)] | sort_by(.open.time)' "$LOG"
 }
@@ -132,15 +137,16 @@ cmd_summary() {
         | while IFS=$'\t' read -r w f c o rec; do printf '%6s %6s %8s %6s  %s\n' "$w" "$f" "$c" "$o" "$rec"; done
 }
 
-cmd_close() { # <id> <result> <proof>
-    local id="${1:-}" result="${2:-}" proof="${3:-}"
+cmd_close() { # <id> <result> [<proof>], else the proof on stdin
+    local id="${1:-}" result="${2:-}" proof
     case "$result" in
         worked|changed) ;;
         did-not-work|"did not work") result="did not work" ;;
         *) die "result must be worked, did-not-work or changed" 2 ;;
     esac
+    if [ "$#" -ge 3 ]; then proof="$3"; else proof="$(hd_stdin)"; fi
     [ -n "$(printf '%s' "$proof" | tr -d '[:space:]')" ] \
-        || die "say what proves it, or what was different: close $id $result \"<proof>\"" 2
+        || die "say what proves it, or what was different, on stdin or as the third argument" 2
     cmd_show "$id" >/dev/null || die "no such id: $id (see: promises.sh list)"
     jq -n --arg id "$id" --arg r "$result" --arg p "$proof" \
         '{event: "close", id: $id, result: $r, proof: $p, by: "asker"}' | add_event \

@@ -20,6 +20,14 @@ HD_JOBS="$(procedures_state_dir)/how-do-i-helpers"
 # shellcheck disable=SC2034
 HD_MARK="> Not checked yet"
 
+# hd_stdin — the text on stdin. Nothing when that is a terminal, or a pipe that
+# stays open: a caller that forgot its text must get an error, not a hang.
+hd_stdin() {
+    local text=""
+    [ -t 0 ] || IFS= read -r -d '' -t 5 text || [ "$?" -le 128 ] || return 0
+    printf '%s' "$text"
+}
+
 # hd_save <$HD_NEW|changes> <promise-id> — stdin becomes the draft.
 # Written aside and renamed, so a reader never sees half a file.
 hd_save() (
