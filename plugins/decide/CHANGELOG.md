@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/drewdrewthis/claude-plugins/compare/decide-v0.5.0...decide-v0.6.0) (2026-12-27)
+
+
+### Features
+
+* **decide:** add /propose, a thought-through proposal in one short message ([#309](https://github.com/drewdrewthis/claude-plugins/issues/309)) ([6175d8e](https://github.com/drewdrewthis/claude-plugins/commit/6175d8e2e9db44d7783b4551e4f459d685424852))
+
 ## [0.5.0](https://github.com/drewdrewthis/claude-plugins/compare/decide-v0.4.0...decide-v0.5.0) (2026-12-27)
 
 
